@@ -73,7 +73,7 @@ export type Banner = {
   id: string;
   title: string;
   subtitle: string | null;
-  image_url: string;
+  image_url: string | null;
   video_url: string | null;
   link_url: string | null;
   position: string;
