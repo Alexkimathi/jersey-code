@@ -2,7 +2,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { ProductWithVariants } from "@/lib/supabase/types";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 async function getAllFootballProducts(): Promise<ProductWithVariants[]> {
   const supabase = createServiceClient();

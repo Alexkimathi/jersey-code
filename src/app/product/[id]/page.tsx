@@ -50,7 +50,7 @@ async function getVariants(productId: string): Promise<ProductVariant[]> {
   return sortVariantsBySize(data || []);
 }
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { id } = await params;

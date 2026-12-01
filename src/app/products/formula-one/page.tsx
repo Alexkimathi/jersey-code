@@ -3,7 +3,7 @@ import { Product } from "@/lib/supabase/types";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import { getAllProductVariants } from "@/lib/supabase/queries";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 async function getF1Products(): Promise<Product[]> {
   const supabase = createServerClient();
