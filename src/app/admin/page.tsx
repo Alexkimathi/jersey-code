@@ -1,37 +1,27 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { products, orders } from "@/lib/db/schema";
+import { count } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Package, ShoppingCart, DollarSign, TrendingUp } from "lucide-react";
 
 async function getStats() {
-  const supabase = createServiceClient();
-
-  const [
-    productsResult,
-    ordersResult,
-    ordersDataResult,
-  ] = await Promise.all([
-    supabase.from("products").select("*", { count: "exact", head: true }),
-    supabase.from("orders").select("*", { count: "exact", head: true }),
-    supabase.from("orders").select("total_amount, payment_status"),
+  const [productsCountResult, ordersData] = await Promise.all([
+    db.select({ count: count() }).from(products),
+    db.select({ totalAmount: orders.totalAmount, paymentStatus: orders.paymentStatus }).from(orders),
   ]);
 
-  const productsCount = productsResult.count || 0;
-  const ordersCount = ordersResult.count || 0;
-  const orders = (ordersDataResult.data || []) as { total_amount: number; payment_status: string }[];
+  const productsCount = productsCountResult[0]?.count ?? 0;
+  const ordersCount = ordersData.length;
 
-  const totalRevenue = orders.reduce(
-    (sum, order) => (order.payment_status === "paid" ? sum + order.total_amount : sum),
+  const totalRevenue = ordersData.reduce(
+    (sum, order) =>
+      order.paymentStatus === "paid" ? sum + Number(order.totalAmount) : sum,
     0
   );
 
-  const pendingOrders = orders.filter((o) => o.payment_status === "pending").length;
+  const pendingOrders = ordersData.filter((o) => o.paymentStatus === "pending").length;
 
-  return {
-    productsCount,
-    ordersCount,
-    totalRevenue,
-    pendingOrders,
-  };
+  return { productsCount, ordersCount, totalRevenue, pendingOrders };
 }
 
 export const dynamic = "force-dynamic";

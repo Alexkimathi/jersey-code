@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 import { Wrench, Play, CheckCircle, AlertCircle, Loader2, ImageOff } from "lucide-react";
 
 interface BatchResult {
@@ -23,8 +23,6 @@ interface ProductWithoutImage {
 }
 
 export default function AdminToolsPage() {
-  const { supabase } = useSupabase();
-
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [done, setDone] = useState(false);
@@ -33,13 +31,8 @@ export default function AdminToolsPage() {
   const [noImageRunning, setNoImageRunning] = useState(false);
   const [noImageProducts, setNoImageProducts] = useState<ProductWithoutImage[] | null>(null);
 
-  async function getToken() {
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
-  }
-
   async function runMigration() {
-    const token = await getToken();
+    const token = getAdminToken();
     if (!token) {
       setLog(["ERROR: Not authenticated."]);
       return;
@@ -87,7 +80,6 @@ export default function AdminToolsPage() {
       ]);
       setTotals({ migrated: totalMigrated, skipped: totalSkipped, failed: totalFailed });
 
-      // If the batch returned fewer products than requested, we've hit the end
       if (result.count < BATCH) break;
       offset += BATCH;
     }
@@ -104,11 +96,11 @@ export default function AdminToolsPage() {
   async function findProductsWithoutImages() {
     setNoImageRunning(true);
     setNoImageProducts(null);
-    const { data } = await supabase
-      .from("products")
-      .select("id, name, sport, team")
-      .is("image_url", null)
-      .order("name");
+    const token = getAdminToken();
+    const res = await fetch("/api/admin/products?no_image=true", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
     setNoImageProducts((data as ProductWithoutImage[]) ?? []);
     setNoImageRunning(false);
   }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import Link from "next/link";
 import { ChevronLeft, Loader2, Tag, Shirt, Palette } from "lucide-react";
@@ -72,7 +72,6 @@ interface OrderDetail {
 export default function AdminOrderDetailPage() {
   const params = useParams();
   const orderId = params.id as string;
-  const { supabase } = useSupabase();
   const { adminUser } = useAdminAuth();
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
@@ -87,9 +86,9 @@ export default function AdminOrderDetailPage() {
     async function fetchOrder() {
       setLoading(true);
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const token = getAdminToken();
         const res = await fetch(`/api/admin/orders/${orderId}`, {
-          headers: { Authorization: `Bearer ${session?.access_token}` },
+          headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) {
           const result = await res.json();
@@ -107,7 +106,7 @@ export default function AdminOrderDetailPage() {
     }
 
     if (orderId) fetchOrder();
-  }, [supabase, orderId]);
+  }, [orderId]);
 
   async function handleSave() {
     setSaving(true);
@@ -115,15 +114,12 @@ export default function AdminOrderDetailPage() {
     setSuccess(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const token = getAdminToken();
       const res = await fetch(`/api/admin/orders/${orderId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ order_status: orderStatus }),
       });

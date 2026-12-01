@@ -5,56 +5,80 @@ import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/Button";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useSupabase } from "@/app/providers";
-import { uploadToStorage } from "@/lib/uploadToStorage";
+import { getAdminToken } from "@/lib/auth/client";
 
 export default function BackgroundVideoPage() {
   const { adminUser, isLoading } = useAdminAuth();
-  const { supabase } = useSupabase();
   const [currentVideoUrl, setCurrentVideoUrl] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
     async function load() {
-      const { data } = await (supabase as any)
-        .from("banners").select("video_url").eq("position", "background").single();
-      if (data?.video_url) setCurrentVideoUrl(data.video_url);
+      const token = getAdminToken();
+      if (!token) { setError("No admin token found — please log in again."); return; }
+      try {
+        const res = await fetch("/api/admin/save-background-video", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(`Failed to load video: ${data.error ?? res.status}`);
+          return;
+        }
+        if (data.videoUrl) setCurrentVideoUrl(data.videoUrl);
+      } catch (err) {
+        setError(`Load error: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
     load();
-  }, [supabase]);
+  }, []);
 
   const handleSave = async (e: { preventDefault(): void }) => {
     e.preventDefault();
     setError(null);
     if (!selectedFile) return;
 
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
+    const token = getAdminToken();
     if (!token) { setError("Not authenticated."); return; }
 
     setUploading(true);
-    setProgress(0);
 
     try {
-      const publicUrl = await uploadToStorage(selectedFile, token, "banner-media", setProgress);
-
-      // Save URL to DB
-      const res = await fetch("/api/admin/save-background-video", {
+      const res = await fetch("/api/admin/upload-video", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ url: publicUrl }),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": selectedFile.type || "video/mp4",
+          "x-filename": selectedFile.name,
+        },
+        body: selectedFile,
       });
+
+      const json = await res.json();
       if (!res.ok) {
-        const json = await res.json();
-        setError(json.error ?? "Failed to save video URL.");
+        setError(json.error ?? "Upload failed.");
         return;
       }
 
-      setCurrentVideoUrl(publicUrl);
+      // Persist the URL to the database
+      const saveRes = await fetch("/api/admin/save-background-video", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ url: json.url }),
+      });
+      if (!saveRes.ok) {
+        const saveJson = await saveRes.json();
+        setError(saveJson.error ?? "Failed to save video URL.");
+        return;
+      }
+
+      setCurrentVideoUrl(json.url);
       setSelectedFile(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -62,14 +86,12 @@ export default function BackgroundVideoPage() {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploading(false);
-      setProgress(0);
     }
   };
 
   const handleRemove = async () => {
     if (!confirm("Remove the background video?")) return;
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
+    const token = getAdminToken();
     if (!token) return;
     await fetch("/api/admin/remove-background-video", {
       method: "POST",
@@ -126,20 +148,12 @@ export default function BackgroundVideoPage() {
           </div>
 
           {uploading && (
-            <div className="space-y-1">
-              <div className="flex justify-between text-sm text-blue-600 font-medium">
-                <span>Uploading...</span><span>{progress}%</span>
-              </div>
-              <div className="w-full bg-blue-100 rounded-full h-2">
-                <div className="bg-blue-500 h-2 rounded-full transition-all duration-150"
-                  style={{ width: `${progress}%` }} />
-              </div>
-            </div>
+            <p className="text-sm text-blue-600 font-medium">Uploading...</p>
           )}
 
           <div className="flex items-center gap-4 pt-2">
             <Button type="submit" disabled={uploading || !selectedFile}>
-              {uploading ? `Uploading ${progress}%…` : "Save Video"}
+              {uploading ? "Uploading…" : "Save Video"}
             </Button>
             <Link href="/admin/banners">
               <Button variant="outline" type="button">Back</Button>

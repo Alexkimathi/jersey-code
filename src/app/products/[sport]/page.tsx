@@ -1,35 +1,58 @@
-import { createServerClient } from "@/lib/supabase/server";
-import { Product, Sport } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { and, eq, desc } from "drizzle-orm";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { getAllProductVariants } from "@/lib/supabase/queries";
+import type { Product } from "@/lib/supabase/types";
 
 interface ProductsPageProps {
   params: Promise<{ sport: string }>;
 }
 
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_by: r.createdBy,
+    created_at: r.createdAt?.toISOString() ?? "",
+    updated_at: r.updatedAt?.toISOString() ?? "",
+  };
+}
+
 async function getProducts(sport: string): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .eq("sport", sport as Sport)
-    .eq("is_hidden", false)
-    .order("image_url", { ascending: false, nullsFirst: false });
-
-  if (error) {
-    console.error("Error fetching products:", error);
-    return [];
-  }
-
-  return data || [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.sport, sport as typeof products.sport._['data']),
+        eq(products.isHidden, false)
+      )
+    )
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
 export const revalidate = 3600;
 
 export default async function ProductsPage({ params }: ProductsPageProps) {
   const { sport } = await params;
-  const products = await getProducts(sport);
-  const variants = await getAllProductVariants();
+  const [productList, variants] = await Promise.all([
+    getProducts(sport),
+    getAllProductVariants(),
+  ]);
 
   const sportTitle = sport.charAt(0).toUpperCase() + sport.slice(1);
 
@@ -50,14 +73,14 @@ export default async function ProductsPage({ params }: ProductsPageProps) {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {products.length === 0 ? (
+        {productList.length === 0 ? (
           <div className="rounded-[1.5rem] border border-slate-200 bg-white p-10 text-center shadow-sm">
             <p className="text-lg font-semibold text-slate-900">No products found in this category.</p>
             <p className="mt-3 text-slate-600">Check back soon or explore another sport.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product, i) => {
+            {productList.map((product, i) => {
               const productVariants = variants.filter(
                 (v) => v.product_id === product.id
               );

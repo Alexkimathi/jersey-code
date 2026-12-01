@@ -1,21 +1,23 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders, orderItems } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { initiateSTKPush } from "@/lib/kopokopo";
 import { CheckoutFormData } from "@/lib/supabase/types";
 import { sendTelegram, buildNewOrderMessage } from "@/lib/telegram";
 
 type RequestBody = CheckoutFormData & { items: any[]; total: number };
 
-async function createOrderItems(supabase: any, orderId: string, items: any[]) {
-  const orderItems = items.map((item) => ({
-    order_id: orderId,
-    product_id: item.productId,
-    variant_id: item.variantId,
+async function createOrderItems(orderId: string, items: any[]) {
+  const rows = items.map((item) => ({
+    orderId,
+    productId: item.productId,
+    variantId: item.variantId,
     quantity: item.quantity,
-    unit_price: item.price + (item.customization?.addOnPrice ?? 0),
-    custom_name: item.customization?.printName ?? null,
-    custom_number: item.customization?.printNumber ?? null,
-    customization_data: {
+    unitPrice: String(item.price + (item.customization?.addOnPrice ?? 0)),
+    customName: item.customization?.printName ?? null,
+    customNumber: item.customization?.printNumber ?? null,
+    customizationData: {
       size: item.size ?? null,
       font: item.customization?.font ?? null,
       printColor: item.customization?.printColor ?? null,
@@ -24,10 +26,8 @@ async function createOrderItems(supabase: any, orderId: string, items: any[]) {
     },
   }));
 
-  const { error } = await supabase.from("order_items").insert(orderItems);
-  if (error) console.error("Error creating order items:", error);
+  await db.insert(orderItems).values(rows);
 }
-
 
 async function postCheckoutSideEffects(
   requestUrl: string,
@@ -134,31 +134,28 @@ async function postCheckoutSideEffects(
 export async function POST(request: Request) {
   try {
     const body: RequestBody = await request.json();
-    const supabase = createServiceClient() as any;
 
     // ── 1. Create the order first (always) ──────────────────────
-    const { data: order, error: orderError } = await supabase
-      .from("orders")
-      .insert({
-        customer_name: body.customerName,
-        customer_phone: body.customerPhone,
-        customer_email: body.customerEmail || null,
-        fulfillment_method: body.fulfillmentMethod,
-        payment_method: body.paymentMethod,
-        payment_status: "pending",
-        order_status: "processing",
-        total_amount: body.total,
-        delivery_address: body.deliveryAddress,
+    const [order] = await db
+      .insert(orders)
+      .values({
+        customerName: body.customerName,
+        customerPhone: body.customerPhone,
+        customerEmail: body.customerEmail || null,
+        fulfillmentMethod: body.fulfillmentMethod as "delivery" | "pickup",
+        paymentMethod: body.paymentMethod as "mpesa" | "till" | "pay_on_pickup" | "cash_on_delivery",
+        paymentStatus: "pending",
+        orderStatus: "processing",
+        totalAmount: String(body.total),
+        deliveryAddress: body.deliveryAddress ?? null,
       })
-      .select("id")
-      .single();
+      .returning({ id: orders.id });
 
-    if (orderError || !order) {
-      console.error("Error creating order:", orderError);
+    if (!order) {
       return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
     }
 
-    await createOrderItems(supabase, order.id, body.items);
+    await createOrderItems(order.id, body.items);
 
     // ── 2. M-Pesa: initiate STK push via Kopo Kopo after order exists ──────
     if (body.paymentMethod === "mpesa") {
@@ -171,13 +168,12 @@ export async function POST(request: Request) {
         });
 
         // Store the Kopo Kopo payment resource ID for reference
-        await supabase
-          .from("orders")
-          .update({ mpesa_checkout_request_id: kkResult.paymentId })
-          .eq("id", order.id);
+        await db
+          .update(orders)
+          .set({ mpesaCheckoutRequestId: kkResult.paymentId })
+          .where(eq(orders.id, order.id));
       } catch (kkError) {
         // Order exists — log the failure but don't block the response.
-        // The customer will see the order confirmation; payment can be retried.
         console.error("Kopo Kopo STK push failed:", kkError);
       }
     }

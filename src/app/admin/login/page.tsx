@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSupabase } from "@/app/providers";
 import Link from "next/link";
 
 export default function AdminLoginPage() {
@@ -9,21 +8,27 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const { supabase } = useSupabase();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const res = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
 
-    if (error) {
-      setError(error.message);
+    const data = await res.json();
+
+    if (!res.ok) {
+      setError(data.error || "Login failed");
       setIsLoading(false);
       return;
     }
 
+    localStorage.setItem("admin_token", data.access_token);
     window.location.href = "/admin";
   };
 

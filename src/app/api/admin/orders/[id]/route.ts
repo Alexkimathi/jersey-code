@@ -1,24 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
-import { OrderStatus, PaymentStatus } from "@/lib/supabase/types";
+import { getAdminFromToken } from "@/lib/auth/admin";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { sendTelegram, buildOrderUpdateMessage } from "@/lib/telegram";
 
 const VALID_ORDER_STATUSES = ["processing", "ready", "out_for_delivery", "completed", "cancelled"];
 const VALID_PAYMENT_STATUSES = ["pending", "paid", "failed", "cancelled"];
-
-async function getCallerAdminUser(token: string) {
-  const supabase = createServiceClient();
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
-
-  const { data: adminUser } = await supabase
-    .from("admin_users")
-    .select("id, role")
-    .eq("id", user.id)
-    .single() as unknown as { data: { id: string; role: string } | null };
-
-  return adminUser;
-}
 
 export async function GET(
   req: NextRequest,
@@ -32,36 +20,36 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const adminUser = await getCallerAdminUser(token);
-  if (!adminUser) {
+  const admin = await getAdminFromToken(token);
+  if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const supabase = createServiceClient() as any;
-  const { data, error } = await supabase
-    .from("orders")
-    .select(
-      `*,
-      order_items (
-        id,
-        quantity,
-        unit_price,
-        custom_name,
-        custom_number,
-        customization_data,
-        products (name, image_url),
-        product_variants (size)
-      )`
-    )
-    .eq("id", id)
-    .single();
+  const order = await db.query.orders.findFirst({
+    where: eq(orders.id, id),
+    with: {
+      order_items: {
+        columns: {
+          id: true,
+          quantity: true,
+          unitPrice: true,
+          customName: true,
+          customNumber: true,
+          customizationData: true,
+        },
+        with: {
+          products: { columns: { name: true, imageUrl: true } },
+          product_variants: { columns: { size: true } },
+        },
+      },
+    },
+  });
 
-  if (error || !data) {
-    console.error("Error fetching order:", error);
+  if (!order) {
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
-  return NextResponse.json(data);
+  return NextResponse.json(order);
 }
 
 export async function PATCH(
@@ -76,8 +64,8 @@ export async function PATCH(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const adminUser = await getCallerAdminUser(token);
-  if (!adminUser) {
+  const admin = await getAdminFromToken(token);
+  if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -89,17 +77,19 @@ export async function PATCH(
   }
 
   const { order_status, payment_status } = body;
-  const updateData: { order_status?: OrderStatus; payment_status?: PaymentStatus } = {};
+  const updateData: { order_status?: string; payment_status?: string } = {};
+  const drizzleUpdate: { orderStatus?: any; paymentStatus?: any } = {};
 
   if (order_status !== undefined) {
     if (!VALID_ORDER_STATUSES.includes(order_status)) {
       return NextResponse.json({ error: "Invalid order status" }, { status: 400 });
     }
-    updateData.order_status = order_status as OrderStatus;
+    updateData.order_status = order_status;
+    drizzleUpdate.orderStatus = order_status as any;
   }
 
   if (payment_status !== undefined) {
-    if (adminUser.role !== "super_admin") {
+    if (admin.role !== "super_admin") {
       return NextResponse.json(
         { error: "Only super admins can update payment status" },
         { status: 403 }
@@ -108,21 +98,18 @@ export async function PATCH(
     if (!VALID_PAYMENT_STATUSES.includes(payment_status)) {
       return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
     }
-    updateData.payment_status = payment_status as PaymentStatus;
+    updateData.payment_status = payment_status;
+    drizzleUpdate.paymentStatus = payment_status as any;
   }
 
-  if (Object.keys(updateData).length === 0) {
+  if (Object.keys(drizzleUpdate).length === 0) {
     return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
   }
 
-  const supabase = createServiceClient();
-  const { error } = await (supabase as any)
-    .from("orders")
-    .update(updateData)
-    .eq("id", id);
-
-  if (error) {
-    console.error("Error updating order:", error);
+  try {
+    await db.update(orders).set(drizzleUpdate).where(eq(orders.id, id));
+  } catch (err) {
+    console.error("Error updating order:", err);
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
   }
 

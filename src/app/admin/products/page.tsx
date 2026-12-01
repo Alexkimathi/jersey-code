@@ -1,24 +1,42 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { desc } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { Product } from "@/lib/supabase/types";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ToggleVisibilityButton } from "@/components/admin/ToggleVisibilityButton";
 import { Plus, Edit } from "lucide-react";
 
-async function getProducts() {
-  const supabase = createServiceClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .order("created_at", { ascending: false });
+type ProductRow = {
+  id: string;
+  name: string;
+  team: string | null;
+  sport: string;
+  price: number;
+  is_hidden: boolean;
+};
 
-  if (error) {
-    console.error("Error fetching products:", error);
-    return [];
-  }
+async function getProducts(): Promise<ProductRow[]> {
+  const rows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      team: products.team,
+      sport: products.sport,
+      price: products.price,
+      isHidden: products.isHidden,
+    })
+    .from(products)
+    .orderBy(desc(products.createdAt));
 
-  return (data || []) as Product[];
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    team: r.team,
+    sport: r.sport,
+    price: Number(r.price),
+    is_hidden: r.isHidden,
+  }));
 }
 
 export const dynamic = "force-dynamic";
@@ -38,7 +56,7 @@ export default async function AdminProductsPage({
   const visibleCount = allProducts.filter((p) => !p.is_hidden).length;
   const hiddenCount = allProducts.filter((p) => p.is_hidden).length;
 
-  const products =
+  const filteredProducts =
     filter === "visible"
       ? allProducts.filter((p) => !p.is_hidden)
       : filter === "hidden"
@@ -121,7 +139,7 @@ export default async function AdminProductsPage({
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {products.map((product) => (
+                {filteredProducts.map((product) => (
                   <tr
                     key={product.id}
                     className={`hover:bg-gray-50 ${
@@ -172,7 +190,7 @@ export default async function AdminProductsPage({
                     </td>
                   </tr>
                 ))}
-                {products.length === 0 && (
+                {filteredProducts.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}

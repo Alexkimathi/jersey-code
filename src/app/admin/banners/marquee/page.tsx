@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/Button";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 import { Trash2, GripVertical, Plus } from "lucide-react";
 
 interface MarqueeItem {
@@ -17,53 +17,62 @@ interface MarqueeItem {
 
 export default function MarqueePage() {
   const { adminUser, isLoading } = useAdminAuth();
-  const { supabase } = useSupabase();
   const [items, setItems] = useState<MarqueeItem[]>([]);
   const [newText, setNewText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
-    const { data } = await (supabase as any)
-      .from("banners")
-      .select("id, title, is_active, sort_order")
-      .eq("position", "marquee")
-      .order("sort_order", { ascending: true });
-    setItems(data ?? []);
+    const token = getAdminToken();
+    if (!token) return;
+    const res = await fetch("/api/admin/banners/marquee", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    setItems(Array.isArray(data) ? data : []);
   }
 
-  useEffect(() => { load(); }, [supabase]);
+  useEffect(() => { load(); }, []);
 
   const handleAdd = async () => {
     const text = newText.trim();
     if (!text) return;
     setSaving(true);
     setError(null);
-    const nextOrder = items.length > 0 ? Math.max(...items.map(i => i.sort_order)) + 1 : 0;
-    const { error: err } = await (supabase as any)
-      .from("banners")
-      .insert({
-        title: text,
-        position: "marquee",
-        is_active: true,
-        sort_order: nextOrder,
-        image_url: "",
-      });
-    if (err) { setError(err.message); } else { setNewText(""); await load(); }
+    const nextOrder = items.length > 0 ? Math.max(...items.map((i) => i.sort_order)) + 1 : 0;
+    const token = getAdminToken();
+    const res = await fetch("/api/admin/banners/marquee", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ title: text, sort_order: nextOrder }),
+    });
+    if (!res.ok) {
+      const json = await res.json();
+      setError(json.error ?? "Failed to add");
+    } else {
+      setNewText("");
+      await load();
+    }
     setSaving(false);
   };
 
   const handleToggle = async (item: MarqueeItem) => {
-    await (supabase as any)
-      .from("banners")
-      .update({ is_active: !item.is_active })
-      .eq("id", item.id);
+    const token = getAdminToken();
+    await fetch(`/api/admin/banners/marquee/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ is_active: !item.is_active }),
+    });
     await load();
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this marquee item?")) return;
-    await (supabase as any).from("banners").delete().eq("id", id);
+    const token = getAdminToken();
+    await fetch(`/api/admin/banners/marquee/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
     await load();
   };
 
@@ -71,8 +80,19 @@ export default function MarqueePage() {
     if (index === 0) return;
     const a = items[index];
     const b = items[index - 1];
-    await (supabase as any).from("banners").update({ sort_order: b.sort_order }).eq("id", a.id);
-    await (supabase as any).from("banners").update({ sort_order: a.sort_order }).eq("id", b.id);
+    const token = getAdminToken();
+    await Promise.all([
+      fetch(`/api/admin/banners/marquee/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sort_order: b.sort_order }),
+      }),
+      fetch(`/api/admin/banners/marquee/${b.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sort_order: a.sort_order }),
+      }),
+    ]);
     await load();
   };
 
@@ -80,8 +100,19 @@ export default function MarqueePage() {
     if (index === items.length - 1) return;
     const a = items[index];
     const b = items[index + 1];
-    await (supabase as any).from("banners").update({ sort_order: b.sort_order }).eq("id", a.id);
-    await (supabase as any).from("banners").update({ sort_order: a.sort_order }).eq("id", b.id);
+    const token = getAdminToken();
+    await Promise.all([
+      fetch(`/api/admin/banners/marquee/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sort_order: b.sort_order }),
+      }),
+      fetch(`/api/admin/banners/marquee/${b.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sort_order: a.sort_order }),
+      }),
+    ]);
     await load();
   };
 

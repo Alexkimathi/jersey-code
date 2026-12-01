@@ -4,10 +4,9 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { uploadToStorage } from "@/lib/uploadToStorage";
 import { Button } from "@/components/ui/Button";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -16,7 +15,6 @@ interface PageProps {
 export default function BannerForm({ params }: PageProps) {
   const router = useRouter();
   const { adminUser, isLoading } = useAdminAuth();
-  const { supabase } = useSupabase();
   const [bannerId, setBannerId] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -32,7 +30,6 @@ export default function BannerForm({ params }: PageProps) {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreview, setVideoPreview] = useState<string>("");
   const [uploadingVideo, setUploadingVideo] = useState(false);
-  const [videoProgress, setVideoProgress] = useState(0);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -55,57 +52,69 @@ export default function BannerForm({ params }: PageProps) {
   useEffect(() => {
     if (!bannerId) return;
     async function loadBanner() {
-      const { data } = await (supabase as any)
-        .from("banners")
-        .select("*")
-        .eq("id", bannerId)
-        .single();
-      if (data) {
-        setFormData({
-          title: data.title ?? "",
-          subtitle: data.subtitle ?? "",
-          image_url: data.image_url ?? "",
-          video_url: data.video_url ?? "",
-          sort_order: data.sort_order ?? 0,
-          is_active: data.is_active ?? true,
-          starts_at: data.starts_at ? data.starts_at.slice(0, 16) : "",
-          ends_at: data.ends_at ? data.ends_at.slice(0, 16) : "",
-        });
-        setImagePreview(data.image_url ?? "");
-        setVideoPreview(data.video_url ?? "");
-      }
+      const token = getAdminToken();
+      const res = await fetch(`/api/admin/banners/${bannerId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setFormData({
+        title: data.title ?? "",
+        subtitle: data.subtitle ?? "",
+        image_url: data.image_url ?? "",
+        video_url: data.video_url ?? "",
+        sort_order: data.sort_order ?? 0,
+        is_active: data.is_active ?? true,
+        starts_at: data.starts_at ?? "",
+        ends_at: data.ends_at ?? "",
+      });
+      setImagePreview(data.image_url ?? "");
+      setVideoPreview(data.video_url ?? "");
     }
     loadBanner();
-  }, [bannerId, supabase]);
+  }, [bannerId]);
 
-  const getToken = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
-  };
-
-  const handleUploadImage = async () => {
+  const handleUploadImage = async (): Promise<string> => {
     if (!imageFile) return formData.image_url;
-    const token = await getToken();
+    const token = getAdminToken();
     if (!token) { setError("Not authenticated."); return formData.image_url; }
     setUploadingImage(true);
     try {
-      return await uploadToStorage(imageFile, token, "banner-media");
+      const fd = new FormData();
+      fd.append("file", imageFile);
+      const res = await fetch("/api/admin/upload-image", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Image upload failed");
+      return json.url as string;
     } finally {
       setUploadingImage(false);
     }
   };
 
-  const handleUploadVideo = async () => {
+  const handleUploadVideo = async (): Promise<string> => {
     if (!videoFile) return formData.video_url;
-    const token = await getToken();
+    const token = getAdminToken();
     if (!token) { setError("Not authenticated."); return formData.video_url; }
     setUploadingVideo(true);
-    setVideoProgress(0);
     try {
-      return await uploadToStorage(videoFile, token, "banner-media", setVideoProgress);
+      const res = await fetch("/api/admin/banners/upload-video", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-filename": videoFile.name,
+          "Content-Type": videoFile.type,
+        },
+        body: videoFile,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Video upload failed");
+      return json.url as string;
     } finally {
       setUploadingVideo(false);
-      setVideoProgress(0);
     }
   };
 
@@ -133,13 +142,22 @@ export default function BannerForm({ params }: PageProps) {
         ends_at: formData.ends_at || null,
       };
 
-      if (isNew) {
-        const { error: insertError } = await (supabase as any).from("banners").insert(payload);
-        if (insertError) throw new Error(insertError.message);
-      } else {
-        const { error: updateError } = await (supabase as any)
-          .from("banners").update(payload).eq("id", bannerId);
-        if (updateError) throw new Error(updateError.message);
+      const token = getAdminToken();
+      const res = isNew
+        ? await fetch("/api/admin/banners", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+          })
+        : await fetch(`/api/admin/banners/${bannerId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+          });
+
+      if (!res.ok) {
+        const json = await res.json();
+        throw new Error(json.error ?? "Save failed.");
       }
 
       router.push("/admin/banners");
@@ -153,9 +171,17 @@ export default function BannerForm({ params }: PageProps) {
   const handleDelete = async () => {
     if (!bannerId || !confirm("Delete this banner?")) return;
     setIsDeleting(true);
-    const { error: deleteError } = await (supabase as any)
-      .from("banners").delete().eq("id", bannerId);
-    if (deleteError) { setError(deleteError.message); setIsDeleting(false); return; }
+    const token = getAdminToken();
+    const res = await fetch(`/api/admin/banners/${bannerId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const json = await res.json();
+      setError(json.error ?? "Delete failed.");
+      setIsDeleting(false);
+      return;
+    }
     router.push("/admin/banners");
     router.refresh();
   };
@@ -245,17 +271,7 @@ export default function BannerForm({ params }: PageProps) {
               }}
               className="block w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-slate-100 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
             />
-            {uploadingVideo && (
-              <div className="mt-2 space-y-1">
-                <div className="flex justify-between text-xs text-blue-600 font-medium">
-                  <span>Uploading video...</span><span>{videoProgress}%</span>
-                </div>
-                <div className="w-full bg-blue-100 rounded-full h-1.5">
-                  <div className="bg-blue-500 h-1.5 rounded-full transition-all duration-150"
-                    style={{ width: `${videoProgress}%` }} />
-                </div>
-              </div>
-            )}
+            {uploadingVideo && <p className="text-xs text-blue-600 mt-1">Uploading video...</p>}
             <p className="text-xs text-gray-400 mt-1">Or paste a URL below</p>
             <input type="url" value={formData.video_url}
               onChange={(e) => { setFormData({ ...formData, video_url: e.target.value }); setVideoPreview(e.target.value); }}
@@ -301,7 +317,7 @@ export default function BannerForm({ params }: PageProps) {
 
           <div className="flex items-center gap-4 pt-2">
             <Button type="submit" disabled={busy}>
-              {uploadingImage ? "Uploading image…" : uploadingVideo ? `Uploading video ${videoProgress}%…` : isSubmitting ? "Saving…" : isNew ? "Create Banner" : "Update Banner"}
+              {uploadingImage ? "Uploading image…" : uploadingVideo ? "Uploading video…" : isSubmitting ? "Saving…" : isNew ? "Create Banner" : "Update Banner"}
             </Button>
             <Link href="/admin/banners">
               <Button variant="outline" type="button">Cancel</Button>

@@ -1,6 +1,7 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { desc, eq } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { Order, OrderStatus } from "@/lib/supabase/types";
 import Link from "next/link";
 
 const ORDER_STATUS_CONFIG: Record<string, { label: string; classes: string }> = {
@@ -27,24 +28,38 @@ const STATUS_FILTERS = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-async function getOrders(orderStatus?: string) {
-  const supabase = createServiceClient();
-  let query = supabase
-    .from("orders")
-    .select("*")
-    .order("created_at", { ascending: false })
+type OrderRow = {
+  id: string;
+  customer_name: string | null;
+  customer_phone: string;
+  total_amount: number;
+  payment_status: string;
+  order_status: string;
+  fulfillment_method: string;
+  created_at: string | null;
+};
+
+async function getOrders(orderStatus?: string): Promise<OrderRow[]> {
+  const baseQuery = db
+    .select()
+    .from(orders)
+    .orderBy(desc(orders.createdAt))
     .limit(200);
 
-  if (orderStatus) {
-    query = query.eq("order_status", orderStatus as OrderStatus);
-  }
+  const rows = orderStatus
+    ? await baseQuery.where(eq(orders.orderStatus, orderStatus as typeof orders.orderStatus._['data']))
+    : await baseQuery;
 
-  const { data, error } = await query;
-  if (error) {
-    console.error("Error fetching orders:", error);
-    return [];
-  }
-  return (data || []) as Order[];
+  return rows.map((r) => ({
+    id: r.id,
+    customer_name: r.customerName,
+    customer_phone: r.customerPhone,
+    total_amount: Number(r.totalAmount),
+    payment_status: r.paymentStatus,
+    order_status: r.orderStatus,
+    fulfillment_method: r.fulfillmentMethod,
+    created_at: r.createdAt?.toISOString() ?? null,
+  }));
 }
 
 export const dynamic = "force-dynamic";
@@ -55,7 +70,7 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ status?: string }>;
 }) {
   const { status: statusFilter } = await searchParams;
-  const orders = await getOrders(statusFilter);
+  const ordersList = await getOrders(statusFilter);
 
   return (
     <AdminLayout>
@@ -63,7 +78,7 @@ export default async function AdminOrdersPage({
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
           <span className="text-sm text-gray-500">
-            {orders.length} order{orders.length !== 1 ? "s" : ""}
+            {ordersList.length} order{ordersList.length !== 1 ? "s" : ""}
           </span>
         </div>
 
@@ -113,7 +128,7 @@ export default async function AdminOrdersPage({
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {orders.map((order) => {
+                {ordersList.map((order) => {
                   const payStatus = PAYMENT_STATUS_CONFIG[order.payment_status];
                   const ordStatus = ORDER_STATUS_CONFIG[order.order_status];
                   return (
@@ -157,7 +172,7 @@ export default async function AdminOrdersPage({
                         {order.fulfillment_method.replace("_", " ")}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-500">
-                        {new Date(order.created_at).toLocaleDateString("en-KE", {
+                        {new Date(order.created_at!).toLocaleDateString("en-KE", {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
@@ -166,7 +181,7 @@ export default async function AdminOrdersPage({
                     </tr>
                   );
                 })}
-                {orders.length === 0 && (
+                {ordersList.length === 0 && (
                   <tr>
                     <td
                       colSpan={7}

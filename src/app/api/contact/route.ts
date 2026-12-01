@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
 
 export const dynamic = "force-dynamic";
@@ -15,21 +14,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Required fields missing" }, { status: 400 });
     }
 
-    // ── 1. Try to store in DB using service role key (bypasses RLS) ──
-    try {
-      const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!
-      );
-      await supabase.from("contact_messages").insert([{
-        name, email, phone: phone || null, subject, message, status: "new",
-      }]);
-    } catch (dbErr) {
-      // Non-fatal — we still send the email below
-      console.warn("[Contact] DB insert failed:", dbErr);
-    }
-
-    // ── 2. Send email notification via Resend ──
+    // ── Send email notification via Resend ──
     const apiKey = process.env.RESEND_API_KEY;
     if (apiKey) {
       const resend = new Resend(apiKey);

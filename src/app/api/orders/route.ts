@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { desc, inArray } from "drizzle-orm";
 
 /** Normalise a Kenyan phone number to 254XXXXXXXXX for consistent matching */
 function normalisePhone(raw: string): string[] {
@@ -8,14 +10,14 @@ function normalisePhone(raw: string): string[] {
   // already has country code
   if (digits.startsWith("254") && digits.length === 12) {
     variants.add(digits);
-    variants.add("0" + digits.slice(3));       // local 0XXX
-    variants.add("+" + digits);               // +254XXX
+    variants.add("0" + digits.slice(3));
+    variants.add("+" + digits);
   }
   // local format 07XX or 01XX
   if (digits.startsWith("0") && digits.length === 10) {
     variants.add(digits);
-    variants.add("254" + digits.slice(1));    // 254XXX
-    variants.add("+254" + digits.slice(1));   // +254XXX
+    variants.add("254" + digits.slice(1));
+    variants.add("+254" + digits.slice(1));
   }
   // raw digits without leading 0 (e.g. 7XXXXXXXX)
   if (!digits.startsWith("0") && !digits.startsWith("254") && digits.length === 9) {
@@ -24,7 +26,7 @@ function normalisePhone(raw: string): string[] {
     variants.add("254" + digits);
     variants.add("+254" + digits);
   }
-  if (variants.size === 0) variants.add(digits); // fallback
+  if (variants.size === 0) variants.add(digits);
   return Array.from(variants);
 }
 
@@ -36,39 +38,55 @@ export async function GET(request: NextRequest) {
   }
 
   const variants = normalisePhone(phone);
-  const supabase = createServiceClient() as any;
 
-  // Query all phone variants in one shot using .in()
-  const { data, error } = await supabase
-    .from("orders")
-    .select(`
-      id,
-      customer_phone,
-      customer_name,
-      customer_email,
-      total_amount,
-      order_status,
-      payment_status,
-      fulfillment_method,
-      created_at,
-      order_items (
-        id,
-        quantity,
-        unit_price,
-        custom_name,
-        custom_number,
-        customization_data,
-        products ( name, image_url ),
-        product_variants ( size )
-      )
-    `)
-    .in("customer_phone", variants)
-    .order("created_at", { ascending: false });
+  try {
+    const rows = await db.query.orders.findMany({
+      where: inArray(orders.customerPhone, variants),
+      orderBy: [desc(orders.createdAt)],
+      with: {
+        order_items: {
+          with: {
+            products: {
+              columns: { name: true, imageUrl: true },
+            },
+            product_variants: {
+              columns: { size: true },
+            },
+          },
+        },
+      },
+    });
 
-  if (error) {
+    // Map camelCase to snake_case for the frontend
+    const result = rows.map((o) => ({
+      id: o.id,
+      customer_phone: o.customerPhone,
+      customer_name: o.customerName,
+      customer_email: o.customerEmail,
+      total_amount: Number(o.totalAmount),
+      order_status: o.orderStatus,
+      payment_status: o.paymentStatus,
+      fulfillment_method: o.fulfillmentMethod,
+      created_at: o.createdAt?.toISOString() ?? null,
+      order_items: o.order_items.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        unit_price: Number(item.unitPrice),
+        custom_name: item.customName,
+        custom_number: item.customNumber,
+        customization_data: item.customizationData,
+        products: item.products
+          ? { name: item.products.name, image_url: item.products.imageUrl }
+          : null,
+        product_variants: item.product_variants
+          ? { size: item.product_variants.size }
+          : null,
+      })),
+    }));
+
+    return NextResponse.json({ orders: result });
+  } catch (error) {
     console.error("Orders fetch error:", error);
     return NextResponse.json({ error: "Failed to fetch orders" }, { status: 500 });
   }
-
-  return NextResponse.json({ orders: data ?? [] });
 }

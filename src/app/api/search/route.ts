@@ -1,107 +1,98 @@
-import { createClient } from '@supabase/supabase-js';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { products, productVariants } from "@/lib/db/schema";
+import { and, or, eq, ilike, gte, lte, isNotNull, asc, desc } from "drizzle-orm";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-
   try {
     const searchParams = request.nextUrl.searchParams;
-    const query = searchParams.get('q') || '';
-    const sport = searchParams.get('sport');
-    const team = searchParams.get('team');
-    const minPrice = searchParams.get('minPrice');
-    const maxPrice = searchParams.get('maxPrice');
-    const size = searchParams.get('size');
-    const sort = searchParams.get('sort') || 'newest';
+    const query = searchParams.get("q") || "";
+    const sport = searchParams.get("sport");
+    const team = searchParams.get("team");
+    const minPrice = searchParams.get("minPrice");
+    const maxPrice = searchParams.get("maxPrice");
+    const size = searchParams.get("size");
+    const sort = searchParams.get("sort") || "newest";
 
-    let dbQuery = supabase
-      .from('products')
-      .select(
-        `
-        id,
-        name,
-        sport,
-        team,
-        description,
-        price,
-        image_url,
-        is_featured,
-        created_at,
-        product_variants (
-          id,
-          size,
-          stock_quantity
-        )
-      `,
-        { count: 'exact' }
-      )
-      .eq('is_hidden', false)
-      .not('image_url', 'is', null);
+    const conditions = [
+      eq(products.isHidden, false),
+      isNotNull(products.imageUrl),
+    ];
 
     // Text search
     if (query) {
-      dbQuery = dbQuery.or(
-        `name.ilike.%${query}%,description.ilike.%${query}%,team.ilike.%${query}%`
+      conditions.push(
+        or(
+          ilike(products.name, `%${query}%`),
+          ilike(products.description, `%${query}%`),
+          ilike(products.team, `%${query}%`)
+        )!
       );
     }
 
-    // Filters
-    if (sport) {
-      dbQuery = dbQuery.eq('sport', sport);
-    }
-    if (team) {
-      dbQuery = dbQuery.ilike('team', `%${team}%`);
-    }
-    if (minPrice) {
-      dbQuery = dbQuery.gte('price', parseFloat(minPrice));
-    }
-    if (maxPrice) {
-      dbQuery = dbQuery.lte('price', parseFloat(maxPrice));
-    }
+    if (sport) conditions.push(eq(products.sport, sport as typeof products.sport._['data']));
+    if (team) conditions.push(ilike(products.team, `%${team}%`));
+    if (minPrice) conditions.push(gte(products.price, minPrice));
+    if (maxPrice) conditions.push(lte(products.price, maxPrice));
 
-    // Size filter (need to join with variants)
-    // This is handled in post-processing since we need variant data
+    const orderBy =
+      sort === "price-low"
+        ? asc(products.price)
+        : sort === "price-high"
+        ? desc(products.price)
+        : desc(products.createdAt);
 
-    // Sorting
-    if (sort === 'price-low') {
-      dbQuery = dbQuery.order('price', { ascending: true });
-    } else if (sort === 'price-high') {
-      dbQuery = dbQuery.order('price', { ascending: false });
-    } else if (sort === 'rating') {
-      dbQuery = dbQuery.order('created_at', { ascending: false });
-    } else {
-      dbQuery = dbQuery.order('created_at', { ascending: false });
-    }
-
-    const { data, error, count } = await dbQuery.limit(50);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    // Post-process: filter by size
-    let products = (data || [])
-      .filter((p: any) => {
-        if (size) {
-          return p.product_variants?.some((v: any) => v.size === size);
-        }
-        return true;
-      });
-
-    return NextResponse.json({
-      products,
-      total: count,
+    const rows = await db.query.products.findMany({
+      where: and(...conditions),
+      orderBy: [orderBy],
+      limit: 50,
+      columns: {
+        id: true,
+        name: true,
+        sport: true,
+        team: true,
+        description: true,
+        price: true,
+        imageUrl: true,
+        isFeatured: true,
+        createdAt: true,
+      },
+      with: {
+        product_variants: {
+          columns: { id: true, size: true, stockQuantity: true },
+        },
+      },
     });
+
+    // Map to snake_case for the frontend + optionally filter by size
+    let result = rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      sport: p.sport,
+      team: p.team,
+      description: p.description,
+      price: Number(p.price),
+      image_url: p.imageUrl,
+      is_featured: p.isFeatured,
+      created_at: p.createdAt?.toISOString() ?? null,
+      product_variants: p.product_variants.map((v) => ({
+        id: v.id,
+        size: v.size,
+        stock_quantity: v.stockQuantity,
+      })),
+    }));
+
+    if (size) {
+      result = result.filter((p) =>
+        p.product_variants.some((v) => v.size === size)
+      );
+    }
+
+    return NextResponse.json({ products: result, total: result.length });
   } catch (error) {
-    console.error('Search error:', error);
-    return NextResponse.json(
-      { error: 'Search failed' },
-      { status: 500 }
-    );
+    console.error("Search error:", error);
+    return NextResponse.json({ error: "Search failed" }, { status: 500 });
   }
 }

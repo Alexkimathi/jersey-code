@@ -1,16 +1,23 @@
 import { Product } from "@/lib/supabase/types";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import Link from "next/link";
+import { db } from "@/lib/db";
+import { productVariants } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 async function getProductVariants(productId: string) {
-  const { createServiceClient } = await import("@/lib/supabase/server");
-  const supabase = createServiceClient();
-  const { data } = await supabase
-    .from("product_variants")
-    .select("*")
-    .eq("product_id", productId);
+  const rows = await db
+    .select()
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId));
 
-  return data || [];
+  return rows.map((r) => ({
+    id: r.id,
+    product_id: r.productId,
+    size: r.size,
+    stock_quantity: r.stockQuantity,
+    sku: r.sku ?? null,
+  }));
 }
 
 export async function FeaturedProducts({ products }: { products: Product[] }) {

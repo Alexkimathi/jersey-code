@@ -1,50 +1,62 @@
-import { createServerClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { banners } from "@/lib/db/schema";
+import { and, ne, eq, asc, count } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { Banner } from "@/lib/supabase/types";
 import Link from "next/link";
 import { Plus, Edit, Video, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
-async function getBanners(): Promise<Banner[]> {
-  const supabase = createServerClient();
-  const { data, error } = await (supabase as any)
-    .from("banners")
-    .select("*")
-    .neq("position", "background")
-    .neq("position", "marquee")
-    .order("sort_order", { ascending: true });
+type BannerRow = {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  position: string;
+  sort_order: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  is_active: boolean;
+};
 
-  if (error) {
-    console.error("Error fetching banners:", error);
-    return [];
-  }
+async function getBanners(): Promise<BannerRow[]> {
+  const rows = await db
+    .select()
+    .from(banners)
+    .where(and(ne(banners.position, "background"), ne(banners.position, "marquee")))
+    .orderBy(asc(banners.sortOrder));
 
-  return (data ?? []) as Banner[];
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    subtitle: r.subtitle,
+    position: r.position,
+    sort_order: r.sortOrder,
+    starts_at: r.startsAt?.toISOString() ?? null,
+    ends_at: r.endsAt?.toISOString() ?? null,
+    is_active: r.isActive,
+  }));
 }
 
 async function getMarqueeCount(): Promise<number> {
-  const supabase = createServerClient();
-  const { count } = await (supabase as any)
-    .from("banners")
-    .select("id", { count: "exact", head: true })
-    .eq("position", "marquee");
-  return count ?? 0;
+  const result = await db
+    .select({ count: count() })
+    .from(banners)
+    .where(eq(banners.position, "marquee"));
+  return result[0]?.count ?? 0;
 }
 
 async function getBackgroundVideo(): Promise<string | null> {
-  const supabase = createServerClient();
-  const { data } = await (supabase as any)
-    .from("banners")
-    .select("video_url")
-    .eq("position", "background")
-    .single();
-  return data?.video_url ?? null;
+  const rows = await db
+    .select({ videoUrl: banners.videoUrl })
+    .from(banners)
+    .where(eq(banners.position, "background"))
+    .limit(1);
+  return rows[0]?.videoUrl ?? null;
 }
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminBannersPage() {
-  const [banners, backgroundVideoUrl, marqueeCount] = await Promise.all([
+  const [bannerList, backgroundVideoUrl, marqueeCount] = await Promise.all([
     getBanners(),
     getBackgroundVideo(),
     getMarqueeCount(),
@@ -150,7 +162,7 @@ export default async function AdminBannersPage() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {banners.map((banner) => (
+                {bannerList.map((banner) => (
                   <tr key={banner.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <p className="font-medium text-gray-900">{banner.title}</p>
@@ -199,7 +211,7 @@ export default async function AdminBannersPage() {
                     </td>
                   </tr>
                 ))}
-                {banners.length === 0 && (
+                {bannerList.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
                       No banners yet. Add one to display text over the background video.

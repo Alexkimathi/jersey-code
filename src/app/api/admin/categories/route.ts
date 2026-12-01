@@ -1,25 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { getAdminFromToken } from "@/lib/auth/admin";
+import { db } from "@/lib/db";
+import { teamLists } from "@/lib/db/schema";
+import { eq, asc, desc } from "drizzle-orm";
 
-async function verifyAdmin(token: string) {
-  const supabase = createServiceClient();
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
+export async function GET(req: NextRequest) {
+  const token = req.headers.get("authorization")?.split(" ")[1];
+  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const admin = await getAdminFromToken(token);
+  if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { data: adminUser } = await supabase
-    .from("admin_users")
-    .select("id, role")
-    .eq("id", user.id)
-    .single();
-
-  return adminUser ?? null;
+  const lists = await db
+    .select()
+    .from(teamLists)
+    .orderBy(asc(teamLists.listType), asc(teamLists.sortOrder));
+  return NextResponse.json(lists);
 }
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const admin = await verifyAdmin(token);
+  const admin = await getAdminFromToken(token);
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   let body: { name?: string; list_type?: string };
@@ -40,29 +42,26 @@ export async function POST(req: NextRequest) {
   }
 
   const validListType = list_type as "epl" | "national" | "other";
-  const supabase = createServiceClient();
 
-  const db = supabase as any;
-
-  // Determine next sort_order for this list_type
-  const { data: existing } = await db
-    .from("team_lists")
-    .select("sort_order")
-    .eq("list_type", validListType)
-    .order("sort_order", { ascending: false })
+  // Get max sort_order for this list_type
+  const existing = await db
+    .select({ sortOrder: teamLists.sortOrder })
+    .from(teamLists)
+    .where(eq(teamLists.listType, validListType))
+    .orderBy(desc(teamLists.sortOrder))
     .limit(1);
 
-  const nextSortOrder =
-    existing && existing.length > 0 ? (existing[0].sort_order as number) + 1 : 1;
+  const nextSortOrder = existing.length > 0 ? (existing[0].sortOrder + 1) : 1;
 
-  const { error } = await db.from("team_lists").insert({
-    name: name.trim(),
-    list_type: validListType,
-    sort_order: nextSortOrder,
-  });
-
-  if (error) {
-    if (error.code === "23505") {
+  try {
+    await db.insert(teamLists).values({
+      name: name.trim(),
+      listType: validListType,
+      sortOrder: nextSortOrder,
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes("23505") || msg.includes("unique")) {
       return NextResponse.json(
         { error: "This team is already in that list" },
         { status: 409 }

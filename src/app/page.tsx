@@ -1,18 +1,21 @@
 export const revalidate = 300; // revalidate every 5 minutes
 
 import Link from "next/link";
-import { createServerClient } from "@/lib/supabase/server";
-import { Product, Banner, Sport } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products, banners } from "@/lib/db/schema";
+import { and, eq, ne, isNotNull, or, asc, desc } from "drizzle-orm";
+import type { Product, Banner } from "@/lib/supabase/types";
 import { getAllProductVariants } from "@/lib/supabase/queries";
 import { BannerCarousel } from "@/components/storefront/BannerCarousel";
 import { MarqueeBanner } from "@/components/storefront/MarqueeBanner";
 import { HomeSectionTabs } from "@/components/storefront/HomeSectionTabs";
-function footballFirst(products: Product[]): Product[] {
+
+function footballFirst(prods: Product[]): Product[] {
   const rank = (p: Product) =>
     (p.sub_category?.startsWith("epl")) ? 0 :
     (p.sub_category?.startsWith("world")) ? 1 :
     p.sport === "football" ? 2 : 3;
-  return [...products].sort((a, b) => rank(a) - rank(b));
+  return [...prods].sort((a, b) => rank(a) - rank(b));
 }
 
 const navCategories = [
@@ -24,101 +27,149 @@ const navCategories = [
   { name: "Accessories", slug: "accessories", emoji: "🛍️" },
 ];
 
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_by: r.createdBy,
+    created_at: r.createdAt.toISOString(),
+    updated_at: r.updatedAt.toISOString(),
+  };
+}
+
+function mapBanner(r: typeof banners.$inferSelect): Banner {
+  return {
+    id: r.id,
+    title: r.title,
+    subtitle: r.subtitle,
+    image_url: r.imageUrl,
+    video_url: r.videoUrl,
+    link_url: r.linkUrl,
+    position: r.position,
+    starts_at: r.startsAt?.toISOString() ?? null,
+    ends_at: r.endsAt?.toISOString() ?? null,
+    is_active: r.isActive,
+    sort_order: r.sortOrder,
+    created_at: r.createdAt.toISOString(),
+  };
+}
+
 // ── data fetchers ──────────────────────────────────────────────
 
 async function getBanners(): Promise<Banner[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("banners")
-    .select("*")
-    .eq("is_active", true)
-    .neq("position", "background")
-    .neq("position", "marquee")
-    .order("sort_order", { ascending: true });
-  return data || [];
+  const rows = await db
+    .select()
+    .from(banners)
+    .where(
+      and(
+        eq(banners.isActive, true),
+        ne(banners.position, "background"),
+        ne(banners.position, "marquee")
+      )
+    )
+    .orderBy(asc(banners.sortOrder));
+  return rows.map(mapBanner);
 }
 
 async function getMarqueeItems(): Promise<string[]> {
-  const supabase = createServerClient();
-  const { data } = await (supabase as any)
-    .from("banners")
-    .select("title")
-    .eq("position", "marquee")
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  return (data ?? []).map((r: { title: string }) => r.title);
+  const rows = await db
+    .select({ title: banners.title })
+    .from(banners)
+    .where(and(eq(banners.position, "marquee"), eq(banners.isActive, true)))
+    .orderBy(asc(banners.sortOrder));
+  return rows.map((r) => r.title);
 }
 
 async function getBackgroundVideoUrl(): Promise<string | null> {
-  const supabase = createServerClient();
-  const { data } = await (supabase as any)
-    .from("banners")
-    .select("video_url")
-    .eq("position", "background")
-    .eq("is_active", true)
-    .single();
-  return (data as { video_url: string | null } | null)?.video_url ?? null;
+  const rows = await db
+    .select({ videoUrl: banners.videoUrl })
+    .from(banners)
+    .where(and(eq(banners.position, "background"), eq(banners.isActive, true)))
+    .limit(1);
+  return rows[0]?.videoUrl ?? null;
 }
 
 async function getNewestProducts(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("is_hidden", false)
-    .not("image_url", "is", null)
-    .neq("sport", "accessories")
-    .order("created_at", { ascending: false })
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.isHidden, false),
+        isNotNull(products.imageUrl),
+        ne(products.sport, "accessories" as typeof products.sport._['data'])
+      )
+    )
+    .orderBy(desc(products.createdAt))
     .limit(12);
-  return data || [];
+  return rows.map(mapProduct);
 }
 
 async function getBestSellers(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("is_featured", true)
-    .eq("is_hidden", false)
-    .not("image_url", "is", null)
-    .neq("sport", "accessories")
-    .order("created_at", { ascending: false })
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.isFeatured, true),
+        eq(products.isHidden, false),
+        isNotNull(products.imageUrl),
+        ne(products.sport, "accessories" as typeof products.sport._['data'])
+      )
+    )
+    .orderBy(desc(products.createdAt))
     .limit(12);
-  return data || [];
+  return rows.map(mapProduct);
 }
 
 async function getAllFootballProducts(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("sport", "football")
-    .eq("is_hidden", false)
-    .or("image_url.not.is.null,is_clearance.eq.true")
-    .order("created_at", { ascending: false });
-  return data || [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.sport, "football" as typeof products.sport._['data']),
+        eq(products.isHidden, false),
+        or(isNotNull(products.imageUrl), eq(products.isClearance, true))
+      )
+    )
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
-async function getProductsBySport(sport: string): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("sport", sport as Sport)
-    .eq("is_hidden", false)
-    .not("image_url", "is", null)
-    .order("created_at", { ascending: false })
+async function getProductsBySport(sport: typeof products.sport._['data']): Promise<Product[]> {
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.sport, sport),
+        eq(products.isHidden, false),
+        isNotNull(products.imageUrl)
+      )
+    )
+    .orderBy(desc(products.createdAt))
     .limit(12);
-  return data || [];
+  return rows.map(mapProduct);
 }
-
-
 
 // ── page ───────────────────────────────────────────────────────
 
 export default async function HomePage() {
   const [
-    banners,
+    bannerList,
     backgroundVideoUrl,
     marqueeItems,
     variants,
@@ -160,8 +211,8 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {(banners.length > 0 || backgroundVideoUrl) && (
-        <BannerCarousel banners={banners} backgroundVideoUrl={backgroundVideoUrl ?? null} />
+      {(bannerList.length > 0 || backgroundVideoUrl) && (
+        <BannerCarousel banners={bannerList} backgroundVideoUrl={backgroundVideoUrl ?? null} />
       )}
       <MarqueeBanner items={marqueeItems} />
 

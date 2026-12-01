@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/Button";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 import { Sport, ProductVariant } from "@/lib/supabase/types";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -52,14 +52,7 @@ interface ProductFormProps {
 
 // ── Variants manager (only shown when editing an existing product) ──────────
 
-function VariantsManager({
-  productId,
-  supabase,
-}: {
-  productId: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any;
-}) {
+function VariantsManager({ productId }: { productId: string }) {
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -78,13 +71,16 @@ function VariantsManager({
   });
 
   const fetchVariants = useCallback(async () => {
-    const { data, error } = await (supabase as any)
-      .from("product_variants")
-      .select("*")
-      .eq("product_id", productId);
-    if (!error) setVariants(sortVariantsBySize((data ?? []) as ProductVariant[]));
+    const token = getAdminToken();
+    const res = await fetch(`/api/admin/products/${productId}/variants`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setVariants(sortVariantsBySize(data as ProductVariant[]));
+    }
     setLoading(false);
-  }, [productId, supabase]);
+  }, [productId]);
 
   useEffect(() => {
     fetchVariants();
@@ -112,15 +108,16 @@ function VariantsManager({
     }
 
     setSaving(true);
-    const { error } = await (supabase as any).from("product_variants").insert({
-      product_id: productId,
-      size,
-      stock_quantity: qty,
-      sku: newVariant.sku.trim() || null,
+    const token = getAdminToken();
+    const res = await fetch(`/api/admin/products/${productId}/variants`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ size, stock_quantity: qty, sku: newVariant.sku.trim() || null }),
     });
 
-    if (error) {
-      setVariantError(error.message);
+    if (!res.ok) {
+      const json = await res.json();
+      setVariantError(json.error ?? "Failed to add size.");
     } else {
       setNewVariant({ size: "M", customSize: "", stock_quantity: "10", sku: "" });
       setShowAddForm(false);
@@ -133,13 +130,15 @@ function VariantsManager({
     if (!confirm("Delete this size? This cannot be undone.")) return;
     setVariantError(null);
 
-    const { error } = await (supabase as any)
-      .from("product_variants")
-      .delete()
-      .eq("id", id);
+    const token = getAdminToken();
+    const res = await fetch(`/api/admin/products/${productId}/variants/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-    if (error) {
-      setVariantError(error.message);
+    if (!res.ok) {
+      const json = await res.json();
+      setVariantError(json.error ?? "Failed to delete size.");
       return;
     }
 
@@ -153,10 +152,12 @@ function VariantsManager({
       return;
     }
     const newStock = Math.max(0, currentStock - qty);
-    await (supabase as any)
-      .from("product_variants")
-      .update({ stock_quantity: newStock })
-      .eq("id", id);
+    const token = getAdminToken();
+    await fetch(`/api/admin/products/${productId}/variants/${id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ stock_quantity: newStock }),
+    });
     setAdjustingId(null);
     await fetchVariants();
   };
@@ -167,10 +168,12 @@ function VariantsManager({
       setEditingStockId(null);
       return;
     }
-    await (supabase as any)
-      .from("product_variants")
-      .update({ stock_quantity: qty })
-      .eq("id", id);
+    const token = getAdminToken();
+    await fetch(`/api/admin/products/${productId}/variants/${id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ stock_quantity: qty }),
+    });
     setEditingStockId(null);
     await fetchVariants();
   };
@@ -464,7 +467,6 @@ export default function ProductForm({ params }: ProductFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { adminUser, permissions, isLoading } = useAdminAuth();
-  const { supabase } = useSupabase();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -509,14 +511,14 @@ export default function ProductForm({ params }: ProductFormProps) {
     async function loadProduct() {
       if (!productId) return;
 
-      const { data } = await (supabase as any)
-        .from("products")
-        .select("*")
-        .eq("id", productId)
-        .single();
+      const token = getAdminToken();
+      const res = await fetch(`/api/admin/products/${productId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-      if (data) {
-        const sub_category = (data as any).sub_category ?? "";
+      if (res.ok) {
+        const data = await res.json();
+        const sub_category = data.sub_category ?? "";
         setUiCategory(deriveCategory(data.sport, sub_category));
         setFormData({
           name: data.name,
@@ -530,7 +532,7 @@ export default function ProductForm({ params }: ProductFormProps) {
           badge_url: data.badge_url || "",
           is_hidden: data.is_hidden,
           is_featured: data.is_featured,
-          is_clearance: (data as any).is_clearance ?? false,
+          is_clearance: data.is_clearance ?? false,
           sub_category,
         });
         setPreviews({
@@ -543,7 +545,7 @@ export default function ProductForm({ params }: ProductFormProps) {
     }
 
     loadProduct();
-  }, [productId, supabase]);
+  }, [productId]);
 
   useEffect(() => {
     return () => {
@@ -554,30 +556,20 @@ export default function ProductForm({ params }: ProductFormProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const handleDelete = async () => {
     if (!productId || !confirm("Delete this product and all its sizes? This cannot be undone.")) return;
     setIsDeleting(true);
     setError(null);
 
-    const { error: variantsError } = await (supabase as any)
-      .from("product_variants")
-      .delete()
-      .eq("product_id", productId);
+    const token = getAdminToken();
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-    if (variantsError) {
-      setError(variantsError.message);
-      setIsDeleting(false);
-      return;
-    }
-
-    const { error: productError } = await (supabase as any)
-      .from("products")
-      .delete()
-      .eq("id", productId);
-
-    if (productError) {
-      setError(productError.message);
+    if (!res.ok) {
+      const json = await res.json();
+      setError(json.error ?? "Failed to delete product.");
       setIsDeleting(false);
       return;
     }
@@ -603,6 +595,8 @@ export default function ProductForm({ params }: ProductFormProps) {
 
     setIsSubmitting(true);
 
+    const token = getAdminToken();
+
     // Upload any pending image files (compress first for speed)
     const updatedUrls: Partial<Record<"image_url" | "back_image_url" | "side_image_url" | "badge_url", string>> = {};
     const hasPending = Object.values(selectedFiles).some(Boolean);
@@ -614,20 +608,33 @@ export default function ProductForm({ params }: ProductFormProps) {
         if (!file) continue;
         try {
           const compressed = await compressImage(file);
-          const ext = file.name.split(".").pop() ?? "jpg";
-          const filePath = `products/${productId || "draft"}/${slot}-${Date.now()}.${ext}`;
-          const { data, error: uploadError } = await (supabase as any).storage
-            .from("product-images")
-            .upload(filePath, compressed, { cacheControl: "3600", upsert: false, contentType: "image/jpeg" });
-          if (uploadError || !data) {
-            setError(`Failed to upload ${slot} image: ${uploadError?.message ?? "unknown error"}`);
+          const compressedFile = new File(
+            [compressed],
+            file.name.replace(/\.[^.]+$/, ".jpg"),
+            { type: "image/jpeg" }
+          );
+          const fd = new FormData();
+          fd.append("file", compressedFile);
+          fd.append("slot", slot);
+          fd.append("productId", productId || "draft");
+
+          const res = await fetch("/api/admin/upload-product-image", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: fd,
+          });
+
+          if (!res.ok) {
+            const json = await res.json();
+            setError(`Failed to upload ${slot} image: ${json.error ?? "unknown error"}`);
             setIsSubmitting(false);
             setUploading(false);
             return;
           }
-          const { data: urlData } = (supabase as any).storage.from("product-images").getPublicUrl(data.path);
-          updatedUrls[field] = urlData.publicUrl;
-          setPreviews((prev) => ({ ...prev, [slot]: urlData.publicUrl }));
+
+          const { url } = await res.json();
+          updatedUrls[field] = url;
+          setPreviews((prev) => ({ ...prev, [slot]: url }));
         } catch {
           setError(`Failed to upload ${slot} image.`);
           setIsSubmitting(false);
@@ -645,36 +652,38 @@ export default function ProductForm({ params }: ProductFormProps) {
       price: priceValue,
     };
 
-    let saveError;
     if (productId) {
-      const result = await (supabase as any).from("products").update(payload).eq("id", productId);
-      saveError = result.error;
-    } else {
-      const result = await (supabase as any).from("products").insert(payload).select().single();
-      saveError = result.error;
-      if (!saveError && result.data) {
-        router.push(`/admin/products/${result.data.id}/edit?created=1`);
-        return;
-      }
-      if (!saveError && !result.data) {
-        // Insert succeeded but SELECT blocked by RLS — navigate to list.
+      const res = await fetch(`/api/admin/products/${productId}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const json = await res.json();
+        setError(json.error ?? "Failed to update product.");
         setIsSubmitting(false);
-        router.push("/admin/products");
-        router.refresh();
-        return;
+      } else {
+        setSuccess("Product updated successfully.");
+        setIsSubmitting(false);
+        setTimeout(() => {
+          router.push("/admin/products");
+          router.refresh();
+        }, 800);
       }
-    }
-
-    if (saveError) {
-      setError(saveError.message);
-      setIsSubmitting(false);
-    } else if (productId) {
-      setSuccess("Product updated successfully.");
-      setIsSubmitting(false);
-      setTimeout(() => {
-        router.push("/admin/products");
-        router.refresh();
-      }, 800);
+    } else {
+      const res = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const json = await res.json();
+        setError(json.error ?? "Failed to create product.");
+        setIsSubmitting(false);
+      } else {
+        const { id } = await res.json();
+        router.push(`/admin/products/${id}/edit?created=1`);
+      }
     }
   };
 
@@ -972,7 +981,7 @@ export default function ProductForm({ params }: ProductFormProps) {
 
         {/* Variants section — only available after the product is created */}
         {productId ? (
-          <VariantsManager productId={productId} supabase={supabase as any} />
+          <VariantsManager productId={productId} />
         ) : (
           <p className="mt-8 text-sm text-gray-400 border-t border-gray-200 pt-6">
             Save the product first to manage its sizes and stock.

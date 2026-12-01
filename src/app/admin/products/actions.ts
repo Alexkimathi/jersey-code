@@ -1,21 +1,14 @@
 "use server";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export async function toggleProductVisibility(
   productId: string,
   currentHidden: boolean
 ) {
-  const supabase = createServiceClient();
-  const { error } = await supabase
-    .from("products")
-    .update({ is_hidden: !currentHidden })
-    .eq("id", productId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  await db.update(products).set({ isHidden: !currentHidden }).where(eq(products.id, productId));
   revalidatePath("/admin/products");
 }

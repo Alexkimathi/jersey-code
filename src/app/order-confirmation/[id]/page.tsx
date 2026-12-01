@@ -1,4 +1,6 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { OrderConfirmationClient } from "./OrderConfirmationClient";
 
@@ -7,15 +9,24 @@ interface OrderConfirmationPageProps {
 }
 
 async function getOrder(id: string) {
-  const supabase = createServiceClient() as any;
-  const { data, error } = await supabase
-    .from("orders")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error || !data) return null;
-  return data;
+  const rows = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    id: r.id,
+    customer_name: r.customerName ?? undefined,
+    customer_phone: r.customerPhone,
+    customer_email: r.customerEmail,
+    fulfillment_method: r.fulfillmentMethod,
+    payment_method: r.paymentMethod,
+    payment_status: r.paymentStatus,
+    order_status: r.orderStatus,
+    total_amount: Number(r.totalAmount),
+    mpesa_checkout_request_id: r.mpesaCheckoutRequestId,
+    mpesa_merchant_request_id: r.mpesaMerchantRequestId,
+    delivery_address: r.deliveryAddress,
+    created_at: r.createdAt?.toISOString() ?? "",
+  };
 }
 
 export const dynamic = "force-dynamic";

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { adminUsers, adminPermissions } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { verifyPassword } from "@/lib/auth/password";
+import { signAdminToken } from "@/lib/auth/jwt";
 
 // In-memory rate limiter — resets on server restart.
-// Suitable for a small admin panel without external state (e.g. Redis).
 const attempts = new Map<string, { count: number; resetAt: number }>();
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -43,23 +47,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Delegate to Supabase Auth REST API so the token is generated server-side
-  const authRes = await fetch(
-    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token?grant_type=password`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      },
-      body: JSON.stringify({ email, password }),
-    }
-  );
+  // Look up admin by email
+  const [admin] = await db
+    .select()
+    .from(adminUsers)
+    .where(eq(adminUsers.email, email.toLowerCase().trim()))
+    .limit(1);
 
-  const authData = await authRes.json();
+  const isValid = admin ? await verifyPassword(password, admin.passwordHash) : false;
 
-  if (!authRes.ok) {
-    // Increment the failure counter for this IP
+  if (!admin || !isValid) {
     const current = attempts.get(ip) ?? { count: 0, resetAt: now + WINDOW_MS };
     const resetAt = now >= current.resetAt ? now + WINDOW_MS : current.resetAt;
     attempts.set(ip, { count: current.count + 1, resetAt });
@@ -73,11 +70,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 401 });
   }
 
-  // Successful login — clear the IP's rate-limit record
   attempts.delete(ip);
 
-  return NextResponse.json({
-    access_token: authData.access_token,
-    refresh_token: authData.refresh_token,
+  // Load permissions for regular admin role
+  let permissions = null;
+  if (admin.role === "admin") {
+    const [perms] = await db
+      .select()
+      .from(adminPermissions)
+      .where(eq(adminPermissions.adminId, admin.id))
+      .limit(1);
+    if (perms) {
+      permissions = {
+        can_create: perms.canCreate,
+        can_edit: perms.canEdit,
+        can_hide: perms.canHide,
+      };
+    }
+  }
+
+  const access_token = await signAdminToken({
+    id: admin.id,
+    email: admin.email,
+    role: admin.role,
+    permissions,
   });
+
+  return NextResponse.json({ access_token });
 }

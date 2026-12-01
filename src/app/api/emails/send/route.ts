@@ -1,4 +1,3 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 
@@ -339,11 +338,6 @@ const emailTemplates: Record<
 // ─── Route handler ──────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-
   try {
     const { orderId, emailType, customerEmail, customerName, data } =
       await request.json();
@@ -358,17 +352,6 @@ export async function POST(request: NextRequest) {
     }
 
     const emailContent = template({ customerName, orderId, ...data });
-
-    // Log intent to DB
-    await supabase.from("email_logs").insert([
-      {
-        order_id: orderId,
-        customer_email: customerEmail,
-        email_type: emailType,
-        status: "pending",
-        created_at: new Date().toISOString(),
-      },
-    ]);
 
     const apiKey = process.env.RESEND_API_KEY;
 
@@ -389,19 +372,8 @@ export async function POST(request: NextRequest) {
 
     if (sendError) {
       console.error("[Email] Resend error:", sendError);
-      await supabase
-        .from("email_logs")
-        .update({ status: "failed" })
-        .eq("order_id", orderId)
-        .eq("email_type", emailType);
       return NextResponse.json({ error: "Failed to send email" }, { status: 500 });
     }
-
-    await supabase
-      .from("email_logs")
-      .update({ status: "sent", sent_at: new Date().toISOString() })
-      .eq("order_id", orderId)
-      .eq("email_type", emailType);
 
     return NextResponse.json({ success: true });
   } catch (error) {

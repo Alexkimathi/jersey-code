@@ -1,28 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { adminUsers, adminPermissions } from "@/lib/db/schema";
+import { eq, inArray, desc } from "drizzle-orm";
+import { getAdminFromToken } from "@/lib/auth/admin";
+import { hashPassword } from "@/lib/auth/password";
 
 async function verifySuperAdmin(token: string) {
-  const supabase = createServiceClient();
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
+  const admin = await getAdminFromToken(token);
+  if (!admin || admin.role !== "super_admin") return null;
+  return admin;
+}
 
-  const { data: adminUser } = await supabase
-    .from("admin_users")
-    .select("id, role")
-    .eq("id", user.id)
-    .single() as unknown as { data: { id: string; role: string } | null };
+export async function GET(req: NextRequest) {
+  const token = req.headers.get("authorization")?.split(" ")[1];
+  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!adminUser || adminUser.role !== "super_admin") return null;
-  return { user, adminUser };
+  const admin = await getAdminFromToken(token);
+  if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const users = await db
+    .select()
+    .from(adminUsers)
+    .orderBy(desc(adminUsers.createdAt));
+
+  const adminRoleIds = users.filter((u) => u.role === "admin").map((u) => u.id);
+
+  let permsMap: Record<string, typeof adminPermissions.$inferSelect> = {};
+  if (adminRoleIds.length > 0) {
+    const perms = await db
+      .select()
+      .from(adminPermissions)
+      .where(inArray(adminPermissions.adminId, adminRoleIds));
+    permsMap = Object.fromEntries(perms.map((p) => [p.adminId, p]));
+  }
+
+  const result = users.map((u) => ({
+    id: u.id,
+    email: u.email,
+    role: u.role,
+    full_name: u.fullName,
+    created_by: u.createdBy,
+    created_at: u.createdAt,
+    permissions: u.role === "admin" ? (permsMap[u.id] ?? null) : undefined,
+  }));
+
+  return NextResponse.json(result);
 }
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get("authorization");
-  const token = authHeader?.split(" ")[1];
-
-  if (!token) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const token = req.headers.get("authorization")?.split(" ")[1];
+  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const caller = await verifySuperAdmin(token);
   if (!caller) {
@@ -52,57 +79,35 @@ export async function POST(req: NextRequest) {
   if (!email || !password) {
     return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
   }
-
   if (!["admin", "super_admin"].includes(role)) {
     return NextResponse.json({ error: "Invalid role" }, { status: 400 });
   }
 
-  const supabase = createServiceClient();
+  const passwordHash = await hashPassword(password);
 
-  // Create Supabase Auth user
-  const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
+  const [newUser] = await db
+    .insert(adminUsers)
+    .values({
+      email: email.toLowerCase().trim(),
+      passwordHash,
+      role: role as "admin" | "super_admin",
+      fullName: full_name?.trim() || null,
+      createdBy: caller.id,
+    })
+    .returning({ id: adminUsers.id });
 
-  if (authError || !authData.user) {
-    return NextResponse.json(
-      { error: authError?.message ?? "Failed to create auth user" },
-      { status: 500 }
-    );
+  if (!newUser) {
+    return NextResponse.json({ error: "Failed to create admin user" }, { status: 500 });
   }
 
-  const newUserId = authData.user.id;
-
-  const db = supabase as any;
-
-  // Insert into admin_users
-  const { error: insertError } = await db.from("admin_users").insert({
-    id: newUserId,
-    role,
-    full_name: full_name?.trim() || null,
-    created_by: caller.user.id,
-  });
-
-  if (insertError) {
-    // Rollback: delete the auth user
-    await supabase.auth.admin.deleteUser(newUserId);
-    return NextResponse.json(
-      { error: "Failed to create admin user record" },
-      { status: 500 }
-    );
-  }
-
-  // Insert permissions for regular admin role
   if (role === "admin") {
-    await db.from("admin_permissions").insert({
-      admin_id: newUserId,
-      can_create: can_create ?? false,
-      can_edit: can_edit ?? false,
-      can_hide: can_hide ?? false,
+    await db.insert(adminPermissions).values({
+      adminId: newUser.id,
+      canCreate: can_create ?? false,
+      canEdit: can_edit ?? false,
+      canHide: can_hide ?? false,
     });
   }
 
-  return NextResponse.json({ success: true, id: newUserId });
+  return NextResponse.json({ success: true, id: newUser.id });
 }

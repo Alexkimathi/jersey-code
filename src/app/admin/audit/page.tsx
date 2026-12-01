@@ -1,30 +1,30 @@
-import { createServerClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { auditLog } from "@/lib/db/schema";
+import { desc } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 
 interface AuditLogEntry {
   id: string;
-  admin_id: string | null;
   action: string;
   table_name: string;
-  record_id: string | null;
-  details: any;
-  created_at: string;
+  details: unknown;
+  created_at: string | null;
 }
 
-async function getAuditLog() {
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("audit_log")
-    .select("*")
-    .order("created_at", { ascending: false })
+async function getAuditLog(): Promise<AuditLogEntry[]> {
+  const rows = await db
+    .select()
+    .from(auditLog)
+    .orderBy(desc(auditLog.createdAt))
     .limit(100);
 
-  if (error) {
-    console.error("Error fetching audit log:", error);
-    return [];
-  }
-
-  return data as AuditLogEntry[];
+  return rows.map((r) => ({
+    id: r.id,
+    action: r.action,
+    table_name: r.tableName,
+    details: r.details,
+    created_at: r.createdAt?.toISOString() ?? null,
+  }));
 }
 
 export const dynamic = "force-dynamic";
@@ -81,7 +81,7 @@ export default async function AdminAuditPage() {
                     </pre>
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-500">
-                    {new Date(log.created_at).toLocaleString()}
+                    {new Date(log.created_at!).toLocaleString()}
                   </td>
                 </tr>
               ))}

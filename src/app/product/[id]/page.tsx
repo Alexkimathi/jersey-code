@@ -1,26 +1,41 @@
-import { createServerClient, createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { products, productVariants } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { Product, ProductVariant } from "@/lib/supabase/types";
+import type { Product, ProductVariant } from "@/lib/supabase/types";
 import { ProductDetailClient } from "./ProductDetailClient";
 
 interface ProductPageProps {
   params: Promise<{ id: string }>;
 }
 
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_by: r.createdBy,
+    created_at: r.createdAt?.toISOString() ?? "",
+    updated_at: r.updatedAt?.toISOString() ?? "",
+  };
+}
+
 async function getProduct(id: string): Promise<Product | null> {
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error || !data) {
-    return null;
-  }
-
-  return data;
+  const rows = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  if (!rows[0]) return null;
+  return mapProduct(rows[0]);
 }
 
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
@@ -37,17 +52,20 @@ function sortVariantsBySize(variants: ProductVariant[]): ProductVariant[] {
 }
 
 async function getVariants(productId: string): Promise<ProductVariant[]> {
-  const supabase = createServiceClient();
-  const { data, error } = await supabase
-    .from("product_variants")
-    .select("*")
-    .eq("product_id", productId);
+  const rows = await db
+    .select()
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId));
 
-  if (error) {
-    return [];
-  }
-
-  return sortVariantsBySize(data || []);
+  return sortVariantsBySize(
+    rows.map((v) => ({
+      id: v.id,
+      product_id: v.productId,
+      size: v.size,
+      stock_quantity: v.stockQuantity,
+      sku: v.sku,
+    }))
+  );
 }
 
 export const revalidate = 300;

@@ -1,19 +1,41 @@
-import { createServerClient } from "@/lib/supabase/server";
-import { Product } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { and, eq, desc } from "drizzle-orm";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import { getAllProductVariants } from "@/lib/supabase/queries";
+import type { Product } from "@/lib/supabase/types";
 
 export const revalidate = 3600;
 
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_at: r.createdAt?.toISOString() ?? null,
+    updated_at: r.updatedAt?.toISOString() ?? null,
+    created_by: r.createdBy,
+  };
+}
+
 async function getAllFootballProducts(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("sport", "football")
-    .eq("is_hidden", false)
-    .order("created_at", { ascending: false });
-  return data || [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.sport, "football"), eq(products.isHidden, false)))
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
 export default async function OthersPage() {
@@ -23,12 +45,12 @@ export default async function OthersPage() {
   ]);
 
   const tabs = [
-    { label: "Club Jerseys",             products: allFootball.filter(p => p.sub_category === "world_club") },
-    { label: "National Teams Jerseys",   products: allFootball.filter(p => p.sub_category === "national") },
-    { label: "Kids Jerseys",             products: allFootball.filter(p => p.sub_category === "world_kids") },
-    { label: "Retro Jerseys",            products: allFootball.filter(p => p.sub_category === "world_vintage") },
-    { label: "Special Edition Jerseys",  products: allFootball.filter(p => p.sub_category === "world_special") },
-    { label: "Tracksuits & Hoodies",      products: allFootball.filter(p => p.sub_category === "world_tracksuit") },
+    { label: "Club Jerseys",             products: allFootball.filter((p) => p.sub_category === "world_club") },
+    { label: "National Teams Jerseys",   products: allFootball.filter((p) => p.sub_category === "national") },
+    { label: "Kids Jerseys",             products: allFootball.filter((p) => p.sub_category === "world_kids") },
+    { label: "Retro Jerseys",            products: allFootball.filter((p) => p.sub_category === "world_vintage") },
+    { label: "Special Edition Jerseys",  products: allFootball.filter((p) => p.sub_category === "world_special") },
+    { label: "Tracksuits & Hoodies",     products: allFootball.filter((p) => p.sub_category === "world_tracksuit") },
   ];
 
   return (

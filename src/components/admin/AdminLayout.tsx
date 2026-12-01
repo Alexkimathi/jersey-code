@@ -1,7 +1,7 @@
 "use client";
 
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useSupabase } from "@/app/providers";
+import { useAuth } from "@/app/providers";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Package, FileText, Image, BarChart3, LogOut, X, Menu, ShoppingBag, Users, Tag } from "lucide-react";
@@ -19,8 +19,8 @@ const navItems = [
 ];
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { adminUser, permissions, isLoading, user } = useAdminAuth();
-  const { supabase } = useSupabase();
+  const { adminUser, permissions, isLoading } = useAdminAuth();
+  const { signOut } = useAuth();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -112,7 +112,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200">
             <div className="mb-3 px-4">
               <p className="text-sm font-medium text-gray-900">
-                {adminUser.full_name || "Admin"}
+                {adminUser.full_name || adminUser.email || "Admin"}
               </p>
               <p className="text-xs text-gray-500 capitalize">
                 {adminUser.role.replace("_", " ")}
@@ -126,10 +126,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <button
-              onClick={async () => {
-                await supabase.auth.signOut();
-                window.location.href = "/admin/login";
-              }}
+              onClick={signOut}
               className="flex items-center space-x-2 text-red-600 hover:text-red-700 px-4 py-2"
             >
               <LogOut className="w-4 h-4" />

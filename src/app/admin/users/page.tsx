@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { useSupabase } from "@/app/providers";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { getAdminToken } from "@/lib/auth/client";
 import { AdminUser, AdminPermissions } from "@/lib/supabase/types";
 import { Plus, Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -23,7 +23,6 @@ const defaultForm = {
 };
 
 export default function AdminUsersPage() {
-  const { supabase } = useSupabase();
   const { adminUser } = useAdminAuth();
   const [users, setUsers] = useState<AdminUserWithPermissions[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,29 +37,24 @@ export default function AdminUsersPage() {
 
   async function fetchUsers() {
     setLoading(true);
-    const { data: usersData, error: usersError } = await supabase
-      .from("admin_users")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!usersError && usersData) {
-      const adminRoleIds = usersData.filter((u) => u.role === "admin").map((u) => u.id);
-
-      let permsMap: Record<string, AdminPermissions> = {};
-      if (adminRoleIds.length > 0) {
-        const { data: permsData } = await supabase
-          .from("admin_permissions")
-          .select("*")
-          .in("admin_id", adminRoleIds);
-        if (permsData) {
-          permsMap = Object.fromEntries(permsData.map((p) => [p.admin_id, p]));
-        }
-      }
-
+    const token = getAdminToken();
+    const res = await fetch("/api/admin/users", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      // API returns camelCase permissions — map to snake_case for the existing types
       setUsers(
-        usersData.map((u) => ({
+        data.map((u: any) => ({
           ...u,
-          permissions: u.role === "admin" ? (permsMap[u.id] ?? null) : undefined,
+          permissions: u.permissions
+            ? {
+                admin_id: u.permissions.adminId ?? u.id,
+                can_create: u.permissions.canCreate ?? u.permissions.can_create ?? false,
+                can_edit: u.permissions.canEdit ?? u.permissions.can_edit ?? false,
+                can_hide: u.permissions.canHide ?? u.permissions.can_hide ?? false,
+              }
+            : u.permissions,
         }))
       );
     }
@@ -69,7 +63,7 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     fetchUsers();
-  }, [supabase]);
+  }, []);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -78,15 +72,12 @@ export default function AdminUsersPage() {
     setSuccess(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const token = getAdminToken();
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(form),
       });
@@ -115,13 +106,10 @@ export default function AdminUsersPage() {
     setSuccess(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const token = getAdminToken();
       const res = await fetch(`/api/admin/users/${userId}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${session?.access_token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       const result = await res.json();

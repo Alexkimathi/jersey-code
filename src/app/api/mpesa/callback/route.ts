@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export async function POST(request: Request) {
   try {
@@ -14,45 +16,33 @@ export async function POST(request: Request) {
 
     const checkoutRequestId = callback.CheckoutRequestID;
     const resultCode = callback.ResultCode;
-    const resultDesc = callback.ResultDesc;
 
-    const supabase = createServiceClient() as any;
+    const rows = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.mpesaCheckoutRequestId, checkoutRequestId))
+      .limit(1);
 
-    const { data: order } = await supabase
-      .from("orders")
-      .select("id")
-      .eq("mpesa_checkout_request_id", checkoutRequestId)
-      .single();
-
+    const order = rows[0];
     if (!order) {
       console.error("Order not found for checkout request:", checkoutRequestId);
       return NextResponse.json({ ResultCode: 0 });
     }
 
     if (resultCode === 0) {
-      const metadata = callback.CallbackMetadata?.Item || [];
-      const amountItem = metadata.find(
-        (item: any) => item.Name === "Amount"
-      );
-      const mpesaReceiptItem = metadata.find(
-        (item: any) => item.Name === "MpesaReceiptNumber"
-      );
-
-      await supabase
-        .from("orders")
-        .update({
-          payment_status: "paid",
-          order_status: "processing",
-          mpesa_merchant_request_id: callback.MerchantRequestID,
+      await db
+        .update(orders)
+        .set({
+          paymentStatus: "paid",
+          orderStatus: "processing",
+          mpesaMerchantRequestId: callback.MerchantRequestID,
         })
-        .eq("id", order.id);
+        .where(eq(orders.id, order.id));
     } else {
-      await supabase
-        .from("orders")
-        .update({
-          payment_status: "failed",
-        })
-        .eq("id", order.id);
+      await db
+        .update(orders)
+        .set({ paymentStatus: "failed" })
+        .where(eq(orders.id, order.id));
     }
 
     return NextResponse.json({ ResultCode: 0 });

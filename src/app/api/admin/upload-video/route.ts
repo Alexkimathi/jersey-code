@@ -1,24 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
-import { createServiceClient } from "@/lib/supabase/server";
-
-async function verifyAdmin(token: string) {
-  const supabase = createServiceClient();
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
-  const { data: adminUser } = await supabase
-    .from("admin_users")
-    .select("id, role")
-    .eq("id", user.id)
-    .single();
-  return adminUser ?? null;
-}
+import { getAdminFromToken } from "@/lib/auth/admin";
+import { db } from "@/lib/db";
+import { banners } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const admin = await verifyAdmin(token);
+  const admin = await getAdminFromToken(token);
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const ext = req.headers.get("x-filename")?.split(".").pop()?.toLowerCase() ?? "mp4";
@@ -46,30 +37,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Upload to storage failed." }, { status: 500 });
   }
 
-  // Save URL to DB using service client (bypasses RLS)
-  const supabase = createServiceClient();
-  const { data: existing } = await (supabase as any)
-    .from("banners")
-    .select("id")
-    .eq("position", "background")
-    .single();
+  // Save URL to DB using Drizzle
+  const [existing] = await db
+    .select({ id: banners.id })
+    .from(banners)
+    .where(eq(banners.position, "background"))
+    .limit(1);
 
   if (existing) {
-    await (supabase as any)
-      .from("banners")
-      .update({ video_url: blob.url })
-      .eq("id", existing.id);
+    await db.update(banners).set({ videoUrl: blob.url }).where(eq(banners.id, existing.id));
   } else {
-    await (supabase as any)
-      .from("banners")
-      .insert({
-        title: "Background Video",
-        image_url: "",
-        video_url: blob.url,
-        position: "background",
-        is_active: true,
-        sort_order: 0,
-      });
+    await db.insert(banners).values({
+      title: "Background Video",
+      imageUrl: "",
+      videoUrl: blob.url,
+      position: "background",
+      isActive: true,
+      sortOrder: 0,
+    });
   }
 
   return NextResponse.json({ url: blob.url });

@@ -1,18 +1,6 @@
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { NextRequest, NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
-
-async function verifyAdminToken(token: string) {
-  const supabase = createServiceClient();
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return null;
-  const { data: adminUser } = await supabase
-    .from("admin_users")
-    .select("id")
-    .eq("id", user.id)
-    .single();
-  return adminUser ?? null;
-}
+import { getAdminFromToken } from "@/lib/auth/admin";
 
 export async function POST(req: NextRequest) {
   let body: { type: string; payload?: { pathname?: string; clientPayload?: string; multipart?: boolean } };
@@ -37,7 +25,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const admin = await verifyAdminToken(authToken);
+    const admin = await getAdminFromToken(authToken);
     if (!admin) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

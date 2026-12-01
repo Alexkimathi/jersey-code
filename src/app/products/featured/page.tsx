@@ -1,7 +1,9 @@
-import { createServerClient } from "@/lib/supabase/server";
-import { Product } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { and, eq, ne, desc } from "drizzle-orm";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import { getAllProductVariants } from "@/lib/supabase/queries";
+import type { Product } from "@/lib/supabase/types";
 
 export const revalidate = 3600;
 
@@ -15,35 +17,52 @@ const BIG_CLUBS = new Set([
   "Borussia Dortmund", "Juventus", "AC Milan", "Inter Milan", "Napoli",
 ]);
 
-function footballFirst(products: Product[]): Product[] {
+function footballFirst(prods: Product[]): Product[] {
   const rank = (p: Product) =>
     EPL_TEAMS.has(p.team ?? "") ? 0 :
     BIG_CLUBS.has(p.team ?? "") ? 1 :
     p.sport === "football" ? 2 : 3;
-  return [...products].sort((a, b) => rank(a) - rank(b));
+  return [...prods].sort((a, b) => rank(a) - rank(b));
+}
+
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_by: r.createdBy,
+    created_at: r.createdAt?.toISOString() ?? "",
+    updated_at: r.updatedAt?.toISOString() ?? "",
+  };
 }
 
 async function getNewArrivals(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("is_hidden", false)
-    .neq("sport", "accessories")
-    .order("created_at", { ascending: false });
-  return data || [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.isHidden, false), ne(products.sport, "accessories")))
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
 async function getBestSellers(): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("is_featured", true)
-    .eq("is_hidden", false)
-    .neq("sport", "accessories")
-    .order("created_at", { ascending: false });
-  return data || [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.isHidden, false), eq(products.isFeatured, true), ne(products.sport, "accessories")))
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
 export default async function FeaturedPage() {

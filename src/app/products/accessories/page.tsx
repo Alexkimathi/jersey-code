@@ -1,30 +1,53 @@
-import { createServerClient } from "@/lib/supabase/server";
-import { Product } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { and, eq, desc } from "drizzle-orm";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import { getAllProductVariants } from "@/lib/supabase/queries";
+import type { Product } from "@/lib/supabase/types";
 
 export const revalidate = 3600;
 
-async function getAccessoriesByType(type: string): Promise<Product[]> {
-  const supabase = createServerClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*")
-    .eq("sport", "accessories")
-    .eq("is_hidden", false)
-    .order("created_at", { ascending: false });
-  const all = (data ?? []) as Product[];
-  // sub_category takes priority (set by admin form); fall back to team field for legacy products
-  return all.filter((p) => p.sub_category === type || (!p.sub_category && p.team === type));
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_at: r.createdAt?.toISOString() ?? null,
+    updated_at: r.updatedAt?.toISOString() ?? null,
+    created_by: r.createdBy,
+  };
+}
+
+async function getAccessories(): Promise<Product[]> {
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.sport, "accessories"), eq(products.isHidden, false)))
+    .orderBy(desc(products.createdAt));
+  return rows.map(mapProduct);
 }
 
 export default async function AccessoriesPage() {
-  const [balls, flags, socks, variants] = await Promise.all([
-    getAccessoriesByType("Balls"),
-    getAccessoriesByType("Flags"),
-    getAccessoriesByType("Socks"),
+  const [all, variants] = await Promise.all([
+    getAccessories(),
     getAllProductVariants(),
   ]);
+
+  // sub_category takes priority; fall back to team field for legacy products
+  const balls = all.filter((p) => p.sub_category === "Balls" || (!p.sub_category && p.team === "Balls"));
+  const flags = all.filter((p) => p.sub_category === "Flags" || (!p.sub_category && p.team === "Flags"));
+  const socks = all.filter((p) => p.sub_category === "Socks" || (!p.sub_category && p.team === "Socks"));
 
   const tabs = [
     { label: "Boots & Balls", products: balls },

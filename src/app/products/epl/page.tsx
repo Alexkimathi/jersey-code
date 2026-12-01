@@ -1,27 +1,60 @@
-import { createServiceClient } from "@/lib/supabase/server";
-import { ProductWithVariants } from "@/lib/supabase/types";
+import { db } from "@/lib/db";
+import { products, productVariants } from "@/lib/db/schema";
+import { and, eq, desc } from "drizzle-orm";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
+import type { Product, ProductVariant } from "@/lib/supabase/types";
 
 export const revalidate = 3600;
 
-async function getAllFootballProducts(): Promise<ProductWithVariants[]> {
-  const supabase = createServiceClient();
-  const { data } = await supabase
-    .from("products")
-    .select("*, product_variants(*)")
-    .eq("sport", "football")
-    .eq("is_hidden", false)
-    .order("created_at", { ascending: false });
-  return (data as ProductWithVariants[]) || [];
+function mapProduct(r: typeof products.$inferSelect): Product {
+  return {
+    id: r.id,
+    name: r.name,
+    sport: r.sport as Product["sport"],
+    team: r.team,
+    description: r.description,
+    price: Number(r.price),
+    image_url: r.imageUrl,
+    back_image_url: r.backImageUrl,
+    side_image_url: r.sideImageUrl,
+    badge_url: r.badgeUrl,
+    is_hidden: r.isHidden,
+    is_featured: r.isFeatured,
+    is_clearance: r.isClearance,
+    sub_category: r.subCategory,
+    created_at: r.createdAt?.toISOString() ?? null,
+    updated_at: r.updatedAt?.toISOString() ?? null,
+    created_by: r.createdBy,
+  };
+}
+
+async function getAllFootballProducts(): Promise<{ products: Product[]; variants: ProductVariant[] }> {
+  const rows = await db.query.products.findMany({
+    where: and(eq(products.sport, "football"), eq(products.isHidden, false)),
+    orderBy: [desc(products.createdAt)],
+    with: { product_variants: true },
+  });
+
+  const mappedProducts = rows.map(mapProduct);
+  const variants: ProductVariant[] = rows.flatMap((r) =>
+    r.product_variants.map((v) => ({
+      id: v.id,
+      product_id: v.productId,
+      size: v.size,
+      stock_quantity: v.stockQuantity,
+      sku: v.sku,
+    }))
+  );
+
+  return { products: mappedProducts, variants };
 }
 
 export default async function EplPage() {
-  const allFootball = await getAllFootballProducts();
-  const variants = allFootball.flatMap(p => p.product_variants || []);
+  const { products: allFootball, variants } = await getAllFootballProducts();
 
   const tabs = [
-    { label: "Club Jerseys",   products: allFootball.filter(p => p.sub_category === "epl_club" && !p.is_clearance) },
-    { label: "Clearance Sale", products: allFootball.filter(p => p.sub_category?.startsWith("epl_") && p.is_clearance) },
+    { label: "Club Jerseys",   products: allFootball.filter((p) => p.sub_category === "epl_club" && !p.is_clearance) },
+    { label: "Clearance Sale", products: allFootball.filter((p) => p.sub_category?.startsWith("epl_") && p.is_clearance) },
   ];
 
   return (

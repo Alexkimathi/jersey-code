@@ -1,4 +1,6 @@
-import { createServerClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { asc } from "drizzle-orm";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { InventoryClient } from "./InventoryClient";
 
@@ -19,30 +21,41 @@ interface ProductWithVariants {
 }
 
 async function getInventory(): Promise<ProductWithVariants[]> {
-  const supabase = createServerClient();
-  const { data, error } = await (supabase as any)
-    .from("products")
-    .select("id, name, sport, team, is_hidden, product_variants(id, size, stock_quantity, sku)")
-    .order("name");
+  const rows = await db.query.products.findMany({
+    columns: { id: true, name: true, sport: true, team: true, isHidden: true },
+    with: {
+      product_variants: {
+        columns: { id: true, size: true, stockQuantity: true, sku: true },
+      },
+    },
+    orderBy: [asc(products.name)],
+  });
 
-  if (error) {
-    console.error("Error fetching inventory:", error);
-    return [];
-  }
-
-  return (data ?? []) as ProductWithVariants[];
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    sport: r.sport,
+    team: r.team,
+    is_hidden: r.isHidden,
+    product_variants: r.product_variants.map((v) => ({
+      id: v.id,
+      size: v.size,
+      stock_quantity: v.stockQuantity,
+      sku: v.sku,
+    })),
+  }));
 }
 
 export const dynamic = "force-dynamic";
 
 export default async function InventoryPage() {
-  const products = await getInventory();
+  const inventory = await getInventory();
 
   return (
     <AdminLayout>
       <div className="p-4 sm:p-8">
         <h1 className="text-2xl font-bold text-gray-900 mb-6">Inventory</h1>
-        <InventoryClient products={products} />
+        <InventoryClient products={inventory} />
       </div>
     </AdminLayout>
   );

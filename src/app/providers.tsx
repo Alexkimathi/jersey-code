@@ -1,67 +1,84 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
-import { Session, User, SupabaseClient } from "@supabase/supabase-js";
+import { decodeJwt } from "jose";
 import { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
-type SupabaseContextType = {
-  supabase: SupabaseClient;
-  user: User | null;
-  session: Session | null;
+export interface AdminPayload {
+  id: string;
+  email: string;
+  role: "super_admin" | "admin";
+  permissions?: {
+    can_create: boolean;
+    can_edit: boolean;
+    can_hide: boolean;
+  } | null;
+}
+
+type AuthContextType = {
+  user: AdminPayload | null;
+  session: { access_token: string } | null;
   isLoading: boolean;
+  signOut: () => void;
 };
 
-const SupabaseContext = createContext<SupabaseContextType | undefined>(undefined);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function SupabaseProvider({ children }: { children: React.ReactNode }) {
-  const [supabase] = useState(() =>
-    createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL || "http://localhost",
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "fake-key"
-    )
-  );
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [user, setUser] = useState<AdminPayload | null>(null);
+  const [session, setSession] = useState<{ access_token: string } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    let mounted = true;
+    const token = localStorage.getItem("admin_token");
+    if (token) {
+      try {
+        const payload = decodeJwt(token) as AdminPayload & { exp?: number };
+        if (payload.exp && payload.exp * 1000 > Date.now()) {
+          setUser({
+            id: payload.id,
+            email: payload.email,
+            role: payload.role,
+            permissions: payload.permissions,
+          });
+          setSession({ access_token: token });
+        } else {
+          localStorage.removeItem("admin_token");
+        }
+      } catch {
+        localStorage.removeItem("admin_token");
+      }
+    }
+    setIsLoading(false);
+  }, []);
 
-    // Read the session from localStorage immediately so pages don't
-    // wait for the async onAuthStateChange INITIAL_SESSION event.
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!mounted) return;
-      setSession(session);
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event: any, session: Session | null) => {
-      if (!mounted) return;
-      setSession(session);
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-    });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, [supabase]);
+  const signOut = () => {
+    localStorage.removeItem("admin_token");
+    setUser(null);
+    setSession(null);
+    router.push("/admin/login");
+  };
 
   return (
-    <SupabaseContext.Provider value={{ supabase, user, session, isLoading }}>
+    <AuthContext.Provider value={{ user, session, isLoading, signOut }}>
       {children}
-    </SupabaseContext.Provider>
+    </AuthContext.Provider>
   );
 }
 
-export function useSupabase() {
-  const context = useContext(SupabaseContext);
+export function useAuth() {
+  const context = useContext(AuthContext);
   if (!context) {
-    throw new Error("useSupabase must be used within SupabaseProvider");
+    throw new Error("useAuth must be used within AuthProvider");
   }
   return context;
 }
+
+/** Backward-compatible alias — components that called useSupabase() for auth state still work. */
+export function useSupabase() {
+  return useAuth();
+}
+
+/** @deprecated Use AuthProvider */
+export const SupabaseProvider = AuthProvider;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
-import { useSupabase } from "@/app/providers";
+import { getAdminToken } from "@/lib/auth/client";
 import { Trash2, Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -20,7 +20,6 @@ const LIST_TYPE_LABELS: Record<string, string> = {
 };
 
 export default function AdminCategoriesPage() {
-  const { supabase } = useSupabase();
   const [teams, setTeams] = useState<TeamListEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -33,21 +32,29 @@ export default function AdminCategoriesPage() {
   });
 
   async function fetchTeams() {
-    const { data, error: fetchError } = await supabase
-      .from("team_lists")
-      .select("*")
-      .order("list_type")
-      .order("sort_order");
-
-    if (!fetchError && data) {
-      setTeams(data as TeamListEntry[]);
+    const token = getAdminToken();
+    if (!token) return;
+    const res = await fetch("/api/admin/categories", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      // API returns camelCase (Drizzle) — map to snake_case for the component
+      setTeams(
+        data.map((r: { id: string; name: string; listType: string; sortOrder: number }) => ({
+          id: r.id,
+          name: r.name,
+          list_type: r.listType as "epl" | "national" | "other",
+          sort_order: r.sortOrder,
+        }))
+      );
     }
     setLoading(false);
   }
 
   useEffect(() => {
     fetchTeams();
-  }, [supabase]);
+  }, []);
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -57,15 +64,12 @@ export default function AdminCategoriesPage() {
     setSuccess(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const token = getAdminToken();
       const res = await fetch("/api/admin/categories", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(newTeam),
       });
@@ -92,13 +96,10 @@ export default function AdminCategoriesPage() {
     setSuccess(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const token = getAdminToken();
       const res = await fetch(`/api/admin/categories/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${session?.access_token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       const result = await res.json();

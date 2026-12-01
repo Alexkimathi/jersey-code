@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { createHmac } from "crypto";
 
 const KOPOKOPO_API_KEY = process.env.KOPOKOPO_API_KEY!;
@@ -42,18 +44,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "ok" });
     }
 
-    const supabase = createServiceClient() as any;
-
     if (status === "Success") {
-      await supabase
-        .from("orders")
-        .update({ payment_status: "paid", order_status: "processing" })
-        .eq("id", orderId);
+      await db
+        .update(orders)
+        .set({ paymentStatus: "paid", orderStatus: "processing" })
+        .where(eq(orders.id, orderId));
     } else if (status === "Failed") {
-      await supabase
-        .from("orders")
-        .update({ payment_status: "failed" })
-        .eq("id", orderId);
+      await db
+        .update(orders)
+        .set({ paymentStatus: "failed" })
+        .where(eq(orders.id, orderId));
     }
 
     return NextResponse.json({ status: "ok" });

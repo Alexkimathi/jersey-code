@@ -1,4 +1,6 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
+import { orders } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,35 +37,45 @@ function resolveBadgeLabel(value: string) {
 }
 
 async function getOrder(id: string) {
-  const supabase = createServiceClient() as any;
-  const { data, error } = await supabase
-    .from("orders")
-    .select(`
-      id,
-      customer_name,
-      customer_phone,
-      total_amount,
-      order_status,
-      payment_status,
-      fulfillment_method,
-      delivery_address,
-      created_at,
-      order_items (
-        id,
-        quantity,
-        unit_price,
-        custom_name,
-        custom_number,
-        customization_data,
-        products ( name, image_url ),
-        product_variants ( size )
-      )
-    `)
-    .eq("id", id)
-    .single();
+  const row = await db.query.orders.findFirst({
+    where: eq(orders.id, id),
+    with: {
+      order_items: {
+        with: {
+          products: { columns: { name: true, imageUrl: true } },
+          product_variants: { columns: { size: true } },
+        },
+      },
+    },
+  });
 
-  if (error || !data) return null;
-  return data;
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    customer_name: row.customerName,
+    customer_phone: row.customerPhone,
+    total_amount: Number(row.totalAmount),
+    order_status: row.orderStatus,
+    payment_status: row.paymentStatus,
+    fulfillment_method: row.fulfillmentMethod,
+    delivery_address: row.deliveryAddress,
+    created_at: row.createdAt?.toISOString() ?? "",
+    order_items: row.order_items.map((item) => ({
+      id: item.id,
+      quantity: item.quantity,
+      unit_price: Number(item.unitPrice),
+      custom_name: item.customName,
+      custom_number: item.customNumber,
+      customization_data: item.customizationData as any,
+      products: item.products
+        ? { name: item.products.name, image_url: item.products.imageUrl }
+        : null,
+      product_variants: item.product_variants
+        ? { size: item.product_variants.size }
+        : null,
+    })),
+  };
 }
 
 export default async function OrderTrackingPage({ params }: Props) {
@@ -156,7 +168,7 @@ export default async function OrderTrackingPage({ params }: Props) {
             </p>
           </div>
           <div className="divide-y divide-slate-50 px-5">
-            {order.order_items.map((item: any) => {
+            {order.order_items.map((item) => {
               const cd = item.customization_data;
               const size = cd?.size ?? item.product_variants?.size ?? null;
               const badges: string[] = cd?.badges?.length ? cd.badges.map(resolveBadgeLabel) : [];
@@ -248,12 +260,12 @@ export default async function OrderTrackingPage({ params }: Props) {
             })}
           </div>
           {(() => {
-            const itemsSubtotal = order.order_items.reduce((sum: number, item: any) => {
-              const addOn = item.customization_data?.addOnPrice ?? 0;
+            const itemsSubtotal = order.order_items.reduce((sum, item) => {
+              const addOn = (item.customization_data as any)?.addOnPrice ?? 0;
               return sum + item.quantity * (item.unit_price - addOn);
             }, 0);
-            const customizationsTotal = order.order_items.reduce((sum: number, item: any) => {
-              return sum + item.quantity * (item.customization_data?.addOnPrice ?? 0);
+            const customizationsTotal = order.order_items.reduce((sum, item) => {
+              return sum + item.quantity * ((item.customization_data as any)?.addOnPrice ?? 0);
             }, 0);
             return (
               <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 space-y-2 text-sm">
