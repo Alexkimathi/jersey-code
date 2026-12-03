@@ -4,7 +4,7 @@ import { and, eq, desc } from "drizzle-orm";
 import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import type { Product, ProductVariant } from "@/lib/supabase/types";
 
-export const revalidate = 3600;
+export const revalidate = 300;
 
 function mapProduct(r: typeof products.$inferSelect): Product {
   return {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
@@ -13,5 +14,6 @@ export async function POST(req: NextRequest) {
 
   await db.update(banners).set({ videoUrl: null }).where(eq(banners.position, "background"));
 
+  revalidatePath('/', 'layout');
   return NextResponse.json({ ok: true });
 }

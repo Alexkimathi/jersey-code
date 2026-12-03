@@ -5,7 +5,7 @@ import { CategoryTabs } from "@/components/storefront/CategoryTabs";
 import { getAllProductVariants } from "@/lib/supabase/queries";
 import type { Product } from "@/lib/supabase/types";
 
-export const revalidate = 3600;
+export const revalidate = 300;
 
 const EPL_TEAMS = new Set([
   "Manchester United", "Arsenal", "Liverpool", "Chelsea",

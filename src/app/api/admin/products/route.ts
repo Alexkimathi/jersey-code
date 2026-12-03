@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
@@ -70,5 +71,6 @@ export async function POST(req: NextRequest) {
     })
     .returning({ id: products.id });
 
+  revalidatePath('/', 'layout');
   return NextResponse.json({ success: true, id: row.id });
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
@@ -61,6 +62,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     updatedAt: new Date(),
   }).where(eq(products.id, id));
 
+  revalidatePath('/', 'layout');
   return NextResponse.json({ success: true });
 }
 
@@ -73,5 +75,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const { id } = await params;
   // Variants cascade-delete via FK constraint
   await db.delete(products).where(eq(products.id, id));
+  revalidatePath('/', 'layout');
   return NextResponse.json({ success: true });
 }

@@ -45,7 +45,7 @@ async function getProducts(sport: string): Promise<Product[]> {
   return rows.map(mapProduct);
 }
 
-export const revalidate = 3600;
+export const revalidate = 300;
 
 export default async function ProductsPage({ params }: ProductsPageProps) {
   const { sport } = await params;

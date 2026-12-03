@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { put } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
@@ -57,5 +58,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  revalidatePath('/', 'layout');
   return NextResponse.json({ url: blob.url });
 }

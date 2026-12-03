@@ -19,5 +19,5 @@ export const getAllProductVariants = unstable_cache(
     }));
   },
   ["all-product-variants"],
-  { revalidate: 3600 }
+  { revalidate: 300 }
 );

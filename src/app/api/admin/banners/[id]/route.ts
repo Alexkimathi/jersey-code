@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
@@ -66,6 +67,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
     .where(eq(banners.id, id));
 
+  revalidatePath('/', 'layout');
   return NextResponse.json({ success: true });
 }
 
@@ -77,5 +79,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   const { id } = await params;
   await db.delete(banners).where(eq(banners.id, id));
+  revalidatePath('/', 'layout');
   return NextResponse.json({ success: true });
 }
