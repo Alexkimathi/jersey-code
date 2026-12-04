@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { put } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { uploadToSupabase } from "@/lib/supabase-storage";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -25,16 +25,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No file body received" }, { status: 400 });
   }
 
-  let blob;
+  let videoUrl: string;
   try {
-    // Stream the body directly to Vercel Blob — no server buffering
-    blob = await put(`banners/hero.${ext}`, req.body, {
-      access: "public",
-      contentType,
-      allowOverwrite: true,
-    });
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+      chunks.push(chunk);
+    }
+    const buffer = Buffer.concat(chunks);
+    const blob = new Blob([buffer], { type: contentType });
+    videoUrl = await uploadToSupabase(`banners/hero.${ext}`, blob, contentType);
   } catch (err) {
-    console.error("Blob upload failed:", err);
+    console.error("Video upload failed:", err);
     return NextResponse.json({ error: "Upload to storage failed." }, { status: 500 });
   }
 
@@ -46,12 +47,12 @@ export async function POST(req: NextRequest) {
     .limit(1);
 
   if (existing) {
-    await db.update(banners).set({ videoUrl: blob.url }).where(eq(banners.id, existing.id));
+    await db.update(banners).set({ videoUrl }).where(eq(banners.id, existing.id));
   } else {
     await db.insert(banners).values({
       title: "Background Video",
       imageUrl: "",
-      videoUrl: blob.url,
+      videoUrl,
       position: "background",
       isActive: true,
       sortOrder: 0,
@@ -59,5 +60,5 @@ export async function POST(req: NextRequest) {
   }
 
   revalidatePath('/', 'layout');
-  return NextResponse.json({ url: blob.url });
+  return NextResponse.json({ url: videoUrl });
 }

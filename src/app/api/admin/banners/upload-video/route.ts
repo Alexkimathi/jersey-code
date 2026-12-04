@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
+import { uploadToSupabase } from "@/lib/supabase-storage";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -19,12 +19,15 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const blob = await put(`banners/${Date.now()}.${ext}`, req.body, {
-      access: "public",
-      contentType: req.headers.get("content-type") ?? "video/mp4",
-      allowOverwrite: true,
-    });
-    return NextResponse.json({ url: blob.url });
+    const contentType = req.headers.get("content-type") ?? "video/mp4";
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+      chunks.push(chunk);
+    }
+    const buffer = Buffer.concat(chunks);
+    const blob = new Blob([buffer], { type: contentType });
+    const url = await uploadToSupabase(`banners/${Date.now()}.${ext}`, blob, contentType);
+    return NextResponse.json({ url });
   } catch (err) {
     console.error("Banner video upload failed:", err);
     return NextResponse.json({ error: "Upload failed." }, { status: 500 });
