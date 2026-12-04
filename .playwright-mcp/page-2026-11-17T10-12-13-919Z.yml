@@ -1,0 +1,137 @@
+- generic [active] [ref=f5e1]:
+  - banner [ref=f5e2]:
+    - generic [ref=f5e4]:
+      - link [ref=f5e5] [cursor=pointer]:
+        - /url: /
+        - img "Jersey Code" [ref=f5e6]
+      - generic [ref=f5e7]:
+        - searchbox "Search jerseys, teams, players..." [ref=f5e8]
+        - button [ref=f5e9]
+      - navigation [ref=f5e13]:
+        - link "⭐Featured" [ref=f5e14] [cursor=pointer]:
+          - /url: /products/featured
+        - link "⚽EPL" [ref=f5e15] [cursor=pointer]:
+          - /url: /products/epl
+        - link "🌍All Collection" [ref=f5e16] [cursor=pointer]:
+          - /url: /products/others
+        - link "🏉Rugby" [ref=f5e17] [cursor=pointer]:
+          - /url: /products/rugby
+        - link "🏎️Formula One" [ref=f5e18] [cursor=pointer]:
+          - /url: /products/formula-one
+        - link "🛍️Accessories" [ref=f5e19] [cursor=pointer]:
+          - /url: /products/accessories
+        - link "Track Order" [ref=f5e20] [cursor=pointer]:
+          - /url: /orders
+        - link "About" [ref=f5e21] [cursor=pointer]:
+          - /url: /about
+        - link "Contact" [ref=f5e22] [cursor=pointer]:
+          - /url: /contact
+      - link "View cart" [ref=f5e24] [cursor=pointer]:
+        - /url: /cart
+  - generic [ref=f5e31]:
+    - generic [ref=f5e32]:
+      - generic [ref=f5e33]:
+        - img "PSG x DIOR Special Player Jersey — Front view" [ref=f5e34]
+        - generic [ref=f5e35]: football
+      - generic [ref=f5e37]:
+        - button [ref=f5e38]:
+          - img "Front view" [ref=f5e39]
+        - button [ref=f5e40]:
+          - img "Back view" [ref=f5e41]
+        - button [ref=f5e42]:
+          - img "Side view" [ref=f5e43]
+        - button [ref=f5e44]:
+          - img "Badge view" [ref=f5e45]
+    - generic [ref=f5e46]:
+      - generic [ref=f5e47]:
+        - paragraph [ref=f5e48]: Official Jersey
+        - heading "PSG x DIOR Special Player Jersey" [level=1] [ref=f5e49]
+        - paragraph [ref=f5e50]: PSG
+        - paragraph [ref=f5e51]: KES 1,600
+      - generic [ref=f5e52]:
+        - generic [ref=f5e53]:
+          - generic [ref=f5e54]: Size
+          - button "Size Guide" [ref=f5e55]
+        - generic [ref=f5e56]:
+          - button "S" [ref=f5e57]
+          - button "M" [ref=f5e58]
+          - button "L" [ref=f5e59]
+          - button "XL" [ref=f5e60]
+          - button "XXL" [ref=f5e61]
+      - generic [ref=f5e62]:
+        - paragraph [ref=f5e63]: Customize Your Jersey
+        - generic [ref=f5e64]:
+          - generic [ref=f5e65]: Name & Number
+          - generic [ref=f5e66]:
+            - button "None" [ref=f5e67]
+            - button "Personalize" [ref=f5e68]
+        - button [ref=f5e70]:
+          - paragraph [ref=f5e73]: Add Sleeve Badge
+      - generic [ref=f5e74]:
+        - generic [ref=f5e75]: Quantity
+        - generic [ref=f5e76]:
+          - button [ref=f5e77]
+          - generic [ref=f5e79]: "1"
+          - button [ref=f5e80]
+      - button "Add to Cart — KES 1,600" [ref=f5e82]
+      - button "Product description" [ref=f5e87]
+      - generic [ref=f5e91]:
+        - paragraph [ref=f5e92]: Washing & care guide
+        - list [ref=f5e93]:
+          - listitem [ref=f5e94]: Do not wash in a washing machine.
+          - listitem [ref=f5e96]: Do not iron the shirt, shorts, or any other apparel.
+          - listitem [ref=f5e98]: Avoid squeezing the clothes while washing.
+          - listitem [ref=f5e100]: Do not use a brush on stickers.
+          - listitem [ref=f5e102]: Always dry inside out.
+  - contentinfo [ref=f5e104]:
+    - generic [ref=f5e105]:
+      - generic [ref=f5e106]:
+        - generic [ref=f5e107]:
+          - img "Jersey Code" [ref=f5e108]
+          - paragraph [ref=f5e109]: Official-quality jerseys backed by fast delivery, secure checkout, and local support.
+          - link [ref=f5e110] [cursor=pointer]:
+            - /url: https://maps.app.goo.gl/i8RcoaucfxFfboaK9
+            - generic [ref=f5e114]: Tom Mboya St, Generation Two ExhibitionsNext to Platinum Plaza, 1st floor Shop C13
+        - generic [ref=f5e115]:
+          - heading "Shop by Sport" [level=4] [ref=f5e116]
+          - list [ref=f5e117]:
+            - listitem [ref=f5e118]:
+              - link "Football" [ref=f5e119] [cursor=pointer]:
+                - /url: /products/football
+            - listitem [ref=f5e120]:
+              - link "Rugby" [ref=f5e121] [cursor=pointer]:
+                - /url: /products/rugby
+            - listitem [ref=f5e122]:
+              - link "Basketball" [ref=f5e123] [cursor=pointer]:
+                - /url: /products/basketball
+            - listitem [ref=f5e124]:
+              - link "Formula One" [ref=f5e125] [cursor=pointer]:
+                - /url: /products/formula-one
+        - generic [ref=f5e126]:
+          - heading "Company" [level=4] [ref=f5e127]
+          - list [ref=f5e128]:
+            - listitem [ref=f5e129]:
+              - link "About Us" [ref=f5e130] [cursor=pointer]:
+                - /url: /about
+            - listitem [ref=f5e131]:
+              - link "Contact" [ref=f5e132] [cursor=pointer]:
+                - /url: /contact
+            - listitem [ref=f5e133]:
+              - link "FAQ" [ref=f5e134] [cursor=pointer]:
+                - /url: /faq
+            - listitem [ref=f5e135]:
+              - link "Shipping" [ref=f5e136] [cursor=pointer]:
+                - /url: /shipping
+            - listitem [ref=f5e137]:
+              - link "Returns" [ref=f5e138] [cursor=pointer]:
+                - /url: /returns
+        - generic [ref=f5e139]:
+          - heading "Stay in the Game" [level=4] [ref=f5e140]
+          - paragraph [ref=f5e141]: Get drops, exclusive offers, and restock alerts delivered to your inbox.
+          - generic [ref=f5e142]:
+            - textbox "Your email" [ref=f5e143]
+            - button "Subscribe" [ref=f5e144]
+      - generic [ref=f5e145]: © 2026 Jersey Code. Built for fans and teams across Africa.
+  - link "Chat with us on WhatsApp" [ref=f5e146] [cursor=pointer]:
+    - /url: https://wa.me/254743616717
+  - alert [ref=f5e150]

@@ -1,0 +1,137 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e4]:
+      - link [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "Jersey Code" [ref=e6]
+      - generic [ref=e7]:
+        - searchbox "Search jerseys, teams, players..." [ref=e8]
+        - button [ref=e9]
+      - navigation [ref=e13]:
+        - link "⭐Featured" [ref=e14] [cursor=pointer]:
+          - /url: /products/featured
+        - link "⚽EPL" [ref=e15] [cursor=pointer]:
+          - /url: /products/epl
+        - link "🌍All Collection" [ref=e16] [cursor=pointer]:
+          - /url: /products/others
+        - link "🏉Rugby" [ref=e17] [cursor=pointer]:
+          - /url: /products/rugby
+        - link "🏎️Formula One" [ref=e18] [cursor=pointer]:
+          - /url: /products/formula-one
+        - link "🛍️Accessories" [ref=e19] [cursor=pointer]:
+          - /url: /products/accessories
+        - link "Track Order" [ref=e20] [cursor=pointer]:
+          - /url: /orders
+        - link "About" [ref=e21] [cursor=pointer]:
+          - /url: /about
+        - link "Contact" [ref=e22] [cursor=pointer]:
+          - /url: /contact
+      - link "View cart" [ref=e24] [cursor=pointer]:
+        - /url: /cart
+  - generic [ref=e31]:
+    - generic [ref=e32]:
+      - generic [ref=e33]:
+        - img "PSG x DIOR Special Player Jersey — Front view" [ref=e34]
+        - generic [ref=e35]: football
+      - generic [ref=e37]:
+        - button [ref=e38]:
+          - img "Front view" [ref=e39]
+        - button [ref=e40]:
+          - img "Back view" [ref=e41]
+        - button [ref=e42]:
+          - img "Side view" [ref=e43]
+        - button [ref=e44]:
+          - img "Badge view" [ref=e45]
+    - generic [ref=e46]:
+      - generic [ref=e47]:
+        - paragraph [ref=e48]: Official Jersey
+        - heading "PSG x DIOR Special Player Jersey" [level=1] [ref=e49]
+        - paragraph [ref=e50]: PSG
+        - paragraph [ref=e51]: KES 1,600
+      - generic [ref=e52]:
+        - generic [ref=e53]:
+          - generic [ref=e54]: Size
+          - button "Size Guide" [ref=e55]
+        - generic [ref=e56]:
+          - button "S" [ref=e57]
+          - button "M" [ref=e58]
+          - button "L" [ref=e59]
+          - button "XL" [ref=e60]
+          - button "XXL" [ref=e61]
+      - generic [ref=e62]:
+        - paragraph [ref=e63]: Customize Your Jersey
+        - generic [ref=e64]:
+          - generic [ref=e65]: Name & Number
+          - generic [ref=e66]:
+            - button "None" [ref=e67]
+            - button "Personalize" [ref=e68]
+        - button [ref=e70]:
+          - paragraph [ref=e73]: Add Sleeve Badge
+      - generic [ref=e74]:
+        - generic [ref=e75]: Quantity
+        - generic [ref=e76]:
+          - button [ref=e77]
+          - generic [ref=e79]: "1"
+          - button [ref=e80]
+      - button "Add to Cart — KES 1,600" [ref=e82]
+      - button "Product description" [ref=e87]
+      - generic [ref=e91]:
+        - paragraph [ref=e92]: Washing & care guide
+        - list [ref=e93]:
+          - listitem [ref=e94]: Do not wash in a washing machine.
+          - listitem [ref=e96]: Do not iron the shirt, shorts, or any other apparel.
+          - listitem [ref=e98]: Avoid squeezing the clothes while washing.
+          - listitem [ref=e100]: Do not use a brush on stickers.
+          - listitem [ref=e102]: Always dry inside out.
+  - contentinfo [ref=e104]:
+    - generic [ref=e105]:
+      - generic [ref=e106]:
+        - generic [ref=e107]:
+          - img "Jersey Code" [ref=e108]
+          - paragraph [ref=e109]: Official-quality jerseys backed by fast delivery, secure checkout, and local support.
+          - link [ref=e110] [cursor=pointer]:
+            - /url: https://maps.app.goo.gl/i8RcoaucfxFfboaK9
+            - generic [ref=e114]: Tom Mboya St, Generation Two ExhibitionsNext to Platinum Plaza, 1st floor Shop C13
+        - generic [ref=e115]:
+          - heading "Shop by Sport" [level=4] [ref=e116]
+          - list [ref=e117]:
+            - listitem [ref=e118]:
+              - link "Football" [ref=e119] [cursor=pointer]:
+                - /url: /products/football
+            - listitem [ref=e120]:
+              - link "Rugby" [ref=e121] [cursor=pointer]:
+                - /url: /products/rugby
+            - listitem [ref=e122]:
+              - link "Basketball" [ref=e123] [cursor=pointer]:
+                - /url: /products/basketball
+            - listitem [ref=e124]:
+              - link "Formula One" [ref=e125] [cursor=pointer]:
+                - /url: /products/formula-one
+        - generic [ref=e126]:
+          - heading "Company" [level=4] [ref=e127]
+          - list [ref=e128]:
+            - listitem [ref=e129]:
+              - link "About Us" [ref=e130] [cursor=pointer]:
+                - /url: /about
+            - listitem [ref=e131]:
+              - link "Contact" [ref=e132] [cursor=pointer]:
+                - /url: /contact
+            - listitem [ref=e133]:
+              - link "FAQ" [ref=e134] [cursor=pointer]:
+                - /url: /faq
+            - listitem [ref=e135]:
+              - link "Shipping" [ref=e136] [cursor=pointer]:
+                - /url: /shipping
+            - listitem [ref=e137]:
+              - link "Returns" [ref=e138] [cursor=pointer]:
+                - /url: /returns
+        - generic [ref=e139]:
+          - heading "Stay in the Game" [level=4] [ref=e140]
+          - paragraph [ref=e141]: Get drops, exclusive offers, and restock alerts delivered to your inbox.
+          - generic [ref=e142]:
+            - textbox "Your email" [ref=e143]
+            - button "Subscribe" [ref=e144]
+      - generic [ref=e145]: © 2026 Jersey Code. Built for fans and teams across Africa.
+  - link "Chat with us on WhatsApp" [ref=e146] [cursor=pointer]:
+    - /url: https://wa.me/254743616717
+  - alert [ref=e150]
