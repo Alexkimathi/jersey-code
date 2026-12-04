@@ -5,6 +5,7 @@ import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { deleteFromSupabase } from "@/lib/supabase-storage";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -24,8 +25,12 @@ export async function POST(req: NextRequest) {
 
   revalidatePath('/', 'layout');
 
-  if (row?.videoUrl?.includes("blob.vercel-storage.com")) {
-    await del(row.videoUrl).catch(err => console.warn("Could not delete video blob:", err));
+  if (row?.videoUrl) {
+    if (row.videoUrl.includes("blob.vercel-storage.com")) {
+      await del(row.videoUrl).catch(err => console.warn("Could not delete video blob:", err));
+    } else {
+      await deleteFromSupabase([row.videoUrl]);
+    }
   }
 
   return NextResponse.json({ ok: true });

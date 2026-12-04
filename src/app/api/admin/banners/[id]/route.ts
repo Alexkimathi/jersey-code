@@ -5,6 +5,7 @@ import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { deleteFromSupabase } from "@/lib/supabase-storage";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -86,13 +87,16 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   await db.delete(banners).where(eq(banners.id, id));
   revalidatePath('/', 'layout');
 
-  // Delete associated blobs after DB deletion
+  // Delete associated storage files after DB deletion
   if (row) {
-    const urlsToDelete = [row.imageUrl, row.videoUrl ?? null].filter(
-      (u): u is string => typeof u === "string" && u.includes("blob.vercel-storage.com"),
-    );
-    if (urlsToDelete.length > 0) {
-      await del(urlsToDelete).catch(err => console.warn("Could not delete banner blobs:", err));
+    const urls = [row.imageUrl, row.videoUrl ?? null].filter((u): u is string => typeof u === "string");
+    const blobUrls = urls.filter(u => u.includes("blob.vercel-storage.com"));
+    const supabaseUrls = urls.filter(u => u.includes("supabase.co"));
+    if (blobUrls.length > 0) {
+      await del(blobUrls).catch(err => console.warn("Could not delete banner blobs:", err));
+    }
+    if (supabaseUrls.length > 0) {
+      await deleteFromSupabase(supabaseUrls);
     }
   }
 

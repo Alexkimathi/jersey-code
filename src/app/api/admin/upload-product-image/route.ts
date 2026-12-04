@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put, del } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { uploadToSupabase, deleteFromSupabase } from "@/lib/supabase-storage";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported image format" }, { status: 400 });
   }
 
-  // Delete the old blob before uploading the replacement
+  // Delete the old image before uploading the replacement
   if (productId !== "draft") {
     try {
       const [existing] = await db.select().from(products).where(eq(products.id, productId)).limit(1);
@@ -43,22 +43,19 @@ export async function POST(req: NextRequest) {
           badge: existing.badgeUrl,
         };
         const oldUrl = slotUrlMap[slot];
-        if (oldUrl?.includes("blob.vercel-storage.com")) {
-          await del(oldUrl);
+        if (oldUrl) {
+          await deleteFromSupabase([oldUrl]);
         }
       }
     } catch (err) {
-      console.warn("Could not delete old blob:", err);
+      console.warn("Could not delete old image:", err);
     }
   }
 
   try {
-    const blob = await put(`products/${productId}/${slot}-${Date.now()}.${ext}`, file, {
-      access: "public",
-      contentType: file.type,
-      allowOverwrite: true,
-    });
-    return NextResponse.json({ url: blob.url });
+    const path = `products/${productId}/${slot}-${Date.now()}.${ext}`;
+    const publicUrl = await uploadToSupabase(path, file, file.type || `image/${ext}`);
+    return NextResponse.json({ url: publicUrl });
   } catch (err) {
     console.error("Product image upload failed:", err);
     return NextResponse.json({ error: "Upload failed." }, { status: 500 });
