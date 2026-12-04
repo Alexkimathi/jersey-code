@@ -17,6 +17,7 @@ export async function uploadToSupabase(
   const res = await fetch(url, {
     method: "POST",
     headers: {
+      apikey: SERVICE_ROLE_KEY,
       Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
       "Content-Type": contentType,
       "x-upsert": "true",
@@ -50,6 +51,7 @@ export async function deleteFromSupabase(urls: (string | null | undefined)[]): P
   await fetch(url, {
     method: "DELETE",
     headers: {
+      apikey: SERVICE_ROLE_KEY,
       Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
       "Content-Type": "application/json",
     },
