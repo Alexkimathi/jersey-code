@@ -47,30 +47,44 @@ export default function BackgroundVideoPage() {
     setUploading(true);
 
     try {
-      const res = await fetch("/api/admin/upload-video", {
+      // Step 1: Get a signed upload URL from the server (no file bytes sent here)
+      const urlRes = await fetch("/api/admin/get-video-upload-url", {
         method: "POST",
         headers: {
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
-          "Content-Type": selectedFile.type || "video/mp4",
-          "x-filename": selectedFile.name,
         },
-        body: selectedFile,
+        body: JSON.stringify({ filename: selectedFile.name }),
       });
-
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error ?? "Upload failed.");
+      const urlJson = await urlRes.json();
+      if (!urlRes.ok) {
+        setError(urlJson.error ?? "Could not get upload URL.");
         return;
       }
 
-      // Persist the URL to the database
+      // Step 2: Upload the file directly from the browser to Supabase (bypasses Vercel)
+      const uploadRes = await fetch(urlJson.uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": selectedFile.type || "video/mp4",
+          "x-upsert": "true",
+        },
+        body: selectedFile,
+      });
+      if (!uploadRes.ok) {
+        const text = await uploadRes.text();
+        setError(`Upload failed (${uploadRes.status}): ${text.slice(0, 200)}`);
+        return;
+      }
+
+      // Step 3: Save the public URL to the database
       const saveRes = await fetch("/api/admin/save-background-video", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ url: json.url }),
+        body: JSON.stringify({ url: urlJson.publicUrl }),
       });
       if (!saveRes.ok) {
         const saveJson = await saveRes.json();
@@ -78,7 +92,7 @@ export default function BackgroundVideoPage() {
         return;
       }
 
-      setCurrentVideoUrl(json.url);
+      setCurrentVideoUrl(urlJson.publicUrl);
       setSelectedFile(null);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
