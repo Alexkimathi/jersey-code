@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { getAdminToken } from "@/lib/auth/client";
-import { Wrench, Play, CheckCircle, AlertCircle, Loader2, ImageOff } from "lucide-react";
+import { Wrench, Play, CheckCircle, AlertCircle, Loader2, ImageOff, Trash2 } from "lucide-react";
 
 interface BatchResult {
   offset: number;
@@ -22,6 +22,14 @@ interface ProductWithoutImage {
   team: string | null;
 }
 
+interface BlobCleanupResult {
+  dryRun: boolean;
+  orphanCount: number;
+  liveCount: number;
+  deleted?: number;
+  orphans?: string[];
+}
+
 export default function AdminToolsPage() {
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -30,6 +38,10 @@ export default function AdminToolsPage() {
 
   const [noImageRunning, setNoImageRunning] = useState(false);
   const [noImageProducts, setNoImageProducts] = useState<ProductWithoutImage[] | null>(null);
+
+  const [blobRunning, setBlobRunning] = useState(false);
+  const [blobDryRunResult, setBlobDryRunResult] = useState<BlobCleanupResult | null>(null);
+  const [blobDeleteResult, setBlobDeleteResult] = useState<BlobCleanupResult | null>(null);
 
   async function runMigration() {
     const token = getAdminToken();
@@ -103,6 +115,45 @@ export default function AdminToolsPage() {
     const data = await res.json();
     setNoImageProducts((data as ProductWithoutImage[]) ?? []);
     setNoImageRunning(false);
+  }
+
+  async function runBlobDryRun() {
+    const token = getAdminToken();
+    if (!token) return;
+    setBlobRunning(true);
+    setBlobDryRunResult(null);
+    setBlobDeleteResult(null);
+    try {
+      const res = await fetch("/api/admin/cleanup-orphaned-blobs?dryRun=true", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setBlobDryRunResult(await res.json());
+    } catch (err) {
+      setBlobDryRunResult({ dryRun: true, orphanCount: -1, liveCount: 0 });
+      console.error(err);
+    } finally {
+      setBlobRunning(false);
+    }
+  }
+
+  async function runBlobDelete() {
+    const token = getAdminToken();
+    if (!token) return;
+    setBlobRunning(true);
+    try {
+      const res = await fetch("/api/admin/cleanup-orphaned-blobs?dryRun=false", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const result: BlobCleanupResult = await res.json();
+      setBlobDeleteResult(result);
+      setBlobDryRunResult(null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setBlobRunning(false);
+    }
   }
 
   return (
@@ -241,6 +292,88 @@ export default function AdminToolsPage() {
                 </div>
               </div>
             )
+          )}
+        </div>
+
+        {/* ── Clean Up Orphaned Blobs ── */}
+        <div className="mt-6 bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Clean Up Orphaned Blobs</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Scans all files in Vercel Blob storage and finds any that are no longer referenced
+              by a product or banner in the database. Run a dry run first to see the count, then
+              delete to free up storage.
+            </p>
+          </div>
+
+          {blobDeleteResult && (
+            <div className="flex items-center gap-2 text-sm text-green-700 font-medium">
+              <CheckCircle className="w-4 h-4" />
+              Deleted {blobDeleteResult.deleted} orphaned blob{blobDeleteResult.deleted !== 1 ? "s" : ""}.
+              {" "}{blobDeleteResult.liveCount} live files remain in storage.
+            </div>
+          )}
+
+          {blobDryRunResult && blobDryRunResult.orphanCount === -1 && (
+            <div className="flex items-center gap-2 text-sm text-red-700">
+              <AlertCircle className="w-4 h-4" />
+              Scan failed. Check server logs for details.
+            </div>
+          )}
+
+          {blobDryRunResult && blobDryRunResult.orphanCount >= 0 && (
+            <div className="space-y-3">
+              <div className="flex gap-3 text-sm font-medium">
+                <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700">
+                  {blobDryRunResult.orphanCount} orphaned blob{blobDryRunResult.orphanCount !== 1 ? "s" : ""} found
+                </span>
+                <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-600">
+                  {blobDryRunResult.liveCount} live references in DB
+                </span>
+              </div>
+
+              {blobDryRunResult.orphanCount === 0 ? (
+                <div className="flex items-center gap-2 text-sm text-green-700 font-medium">
+                  <CheckCircle className="w-4 h-4" />
+                  Storage is clean — no orphaned blobs found.
+                </div>
+              ) : (
+                <button
+                  onClick={runBlobDelete}
+                  disabled={blobRunning}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {blobRunning ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Deleting…</>
+                  ) : (
+                    <><Trash2 className="w-4 h-4" /> Delete {blobDryRunResult.orphanCount} Orphaned Blob{blobDryRunResult.orphanCount !== 1 ? "s" : ""}</>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!blobDryRunResult && !blobDeleteResult && (
+            <button
+              onClick={runBlobDryRun}
+              disabled={blobRunning}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gray-900 text-white text-sm font-semibold hover:bg-blue-600 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {blobRunning ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Scanning…</>
+              ) : (
+                <><Play className="w-4 h-4" /> Scan for Orphaned Blobs</>
+              )}
+            </button>
+          )}
+
+          {(blobDryRunResult || blobDeleteResult) && !blobRunning && (
+            <button
+              onClick={() => { setBlobDryRunResult(null); setBlobDeleteResult(null); }}
+              className="text-sm text-gray-500 hover:text-gray-700 underline"
+            >
+              Reset
+            </button>
           )}
         </div>
       </div>

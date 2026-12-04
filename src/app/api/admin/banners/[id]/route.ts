@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { del } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { banners } from "@/lib/db/schema";
@@ -78,7 +79,22 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await params;
+
+  // Fetch banner before deletion to capture blob URLs
+  const [row] = await db.select().from(banners).where(eq(banners.id, id)).limit(1);
+
   await db.delete(banners).where(eq(banners.id, id));
   revalidatePath('/', 'layout');
+
+  // Delete associated blobs after DB deletion
+  if (row) {
+    const urlsToDelete = [row.imageUrl, row.videoUrl ?? null].filter(
+      (u): u is string => typeof u === "string" && u.includes("blob.vercel-storage.com"),
+    );
+    if (urlsToDelete.length > 0) {
+      await del(urlsToDelete).catch(err => console.warn("Could not delete banner blobs:", err));
+    }
+  }
+
   return NextResponse.json({ success: true });
 }

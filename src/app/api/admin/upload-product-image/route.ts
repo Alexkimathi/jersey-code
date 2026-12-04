@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put } from "@vercel/blob";
+import { put, del } from "@vercel/blob";
 import { getAdminFromToken } from "@/lib/auth/admin";
+import { db } from "@/lib/db";
+import { products } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export async function POST(req: NextRequest) {
   const token = req.headers.get("authorization")?.split(" ")[1];
@@ -26,6 +29,27 @@ export async function POST(req: NextRequest) {
   const allowed = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
   if (!allowed.includes(ext)) {
     return NextResponse.json({ error: "Unsupported image format" }, { status: 400 });
+  }
+
+  // Delete the old blob before uploading the replacement
+  if (productId !== "draft") {
+    try {
+      const [existing] = await db.select().from(products).where(eq(products.id, productId)).limit(1);
+      if (existing) {
+        const slotUrlMap: Record<string, string | null | undefined> = {
+          image: existing.imageUrl,
+          back: existing.backImageUrl,
+          side: existing.sideImageUrl,
+          badge: existing.badgeUrl,
+        };
+        const oldUrl = slotUrlMap[slot];
+        if (oldUrl?.includes("blob.vercel-storage.com")) {
+          await del(oldUrl);
+        }
+      }
+    } catch (err) {
+      console.warn("Could not delete old blob:", err);
+    }
   }
 
   try {
