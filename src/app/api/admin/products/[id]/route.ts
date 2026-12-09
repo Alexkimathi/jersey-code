@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminFromToken } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
@@ -65,6 +65,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   revalidatePath('/', 'layout');
   revalidatePath('/products/[sport]', 'page');
   revalidatePath('/product/[id]', 'page');
+  revalidatePath('/products/epl', 'page');
+  revalidatePath('/products/others', 'page');
+  revalidatePath('/products/featured', 'page');
+  revalidatePath('/products/accessories', 'page');
+  revalidatePath('/products/rugby', 'page');
+  revalidatePath('/products/formula-one', 'page');
+  revalidateTag('all-product-variants');
   return NextResponse.json({ success: true });
 }
 
@@ -80,5 +87,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   revalidatePath('/', 'layout');
   revalidatePath('/products/[sport]', 'page');
   revalidatePath('/product/[id]', 'page');
+  revalidatePath('/products/epl', 'page');
+  revalidatePath('/products/others', 'page');
+  revalidatePath('/products/featured', 'page');
+  revalidatePath('/products/accessories', 'page');
+  revalidatePath('/products/rugby', 'page');
+  revalidatePath('/products/formula-one', 'page');
+  revalidateTag('all-product-variants');
   return NextResponse.json({ success: true });
 }
