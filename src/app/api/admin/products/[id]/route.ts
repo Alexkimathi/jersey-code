@@ -63,6 +63,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }).where(eq(products.id, id));
 
   revalidatePath('/', 'layout');
+  revalidatePath('/products/[sport]', 'page');
+  revalidatePath('/product/[id]', 'page');
   return NextResponse.json({ success: true });
 }
 
@@ -76,5 +78,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   // Variants cascade-delete via FK constraint
   await db.delete(products).where(eq(products.id, id));
   revalidatePath('/', 'layout');
+  revalidatePath('/products/[sport]', 'page');
+  revalidatePath('/product/[id]', 'page');
   return NextResponse.json({ success: true });
 }

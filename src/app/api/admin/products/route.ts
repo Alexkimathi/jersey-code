@@ -72,5 +72,7 @@ export async function POST(req: NextRequest) {
     .returning({ id: products.id });
 
   revalidatePath('/', 'layout');
+  revalidatePath('/products/[sport]', 'page');
+  revalidatePath('/product/[id]', 'page');
   return NextResponse.json({ success: true, id: row.id });
 }

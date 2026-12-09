@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       if (existing) {
         const slotUrlMap: Record<string, string | null | undefined> = {
           image: existing.imageUrl,
+          front: existing.imageUrl,
           back: existing.backImageUrl,
           side: existing.sideImageUrl,
           badge: existing.badgeUrl,
